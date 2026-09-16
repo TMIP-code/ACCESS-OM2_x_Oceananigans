@@ -529,7 +529,15 @@ figure `plots/{MC}/calVup_forward_2040-2050.png`.
 | plotventilation | `178929492` | `178929497` | normal 12/48 GB, 2 h |
 | ventseasonal | `178929493` | `178929498` | normal 12/48 GB, 2 h |
 | ventmovie | `178929494` | `178929499` | normal 48/190 GB, 12 h |
-| meltwater diff (both) | `178929720` ✗ exit 1 (missing `isatlantic` import) → **`179026631`** (fixed, `c8ddef5`) | | normal 48/190 GB, 4 h |
+| meltwater diff (both) | `178929720` ✗ exit 1 (missing `isatlantic` import) → `179026631` ✗ (`OCEANS` undefined, `37e049d`) → **`179104814` ✓** 55 min / 141 GB | | normal 48/190 GB, 4 h |
+| ventilation diff (both) | **`179121111`** (`plot_Li_etal_ventilation_diff.sh`, `1e56951`) | | express 12/48 GB, 30 min |
+
+Age diff (`179104814`): 11 panels under `outputs/comparisons/Li_etal_meltwater/{MC}/`
+(6 depth slices, 4 basin zonal means, basin profiles). Meltwater ages the
+interior by ~100–250 yr almost everywhere; the one younger anomaly is the
+~50°S upper ocean. Ventilation diff (`179121111`, 2026-09-16): `plot_ventilation.jl`
+gained an `EXPERIMENT_B` mode (B − A at one window, same 2×2 layout as the
+cross-decade figure) → `calVup_forward_expdiff_2040-2050.png` in the same dir.
 
 2026-09-15 status: every step above exited 0 except the first meltdiff (fixed and
 resubmitted). run1yrNK wthmp 1h24 / 417 GB; ventilation 21-22 min / 47 GB;

@@ -52,6 +52,15 @@ qsub -v PARENT_MODEL,TIME_WINDOW,GRID_HZ,ADVECTION_SCHEME,PARTITION \
 (A=wthp, B=wthmp → diff panels are B−A = meltwater effect. `MODEL_CONFIG` from the
 env selects the forward tree.)
 
+And the **`wthmp − wthp` ventilation difference** (after both `ventilation` steps;
+same env, 6 min / 16 GB):
+```bash
+… qsub -v PARENT_MODEL,TIME_WINDOW,GRID_HZ,ADVECTION_SCHEME,PARTITION \
+  scripts/plotting/plot_Li_etal_ventilation_diff.sh
+```
+(`plot_ventilation.jl` in `EXPERIMENT_B` mode → `calVup_forward_expdiff_2040-2050.png`
+next to the age panels under `outputs/comparisons/Li_etal_meltwater/{MC}/`.)
+
 ---
 
 ## Phase 2 — TRAF adjoint age (Task G) — SUBMITTED (untested at 0.1°)
@@ -97,9 +106,10 @@ Then TRAF post-NK + difference (same as Phase 1 but add `TRAF=yes`):
 1. Equilibrated **ideal age** maps per experiment + **`wthmp − wthp`** diff. *(forward
    solves done; plots = Phase 1.)*
 2. **Time to re-emergence** (TRAF adjoint) per experiment + diff. *(Phase 2.)*
-3. **Surface ventilation** 𝒱ꜜ (forward × adjoint) per experiment + diff.
-   *(needs both; `plot_Li_etal_meltwater_diff.jl` currently does age/adjoint-age only
-   — add a ventilation-diff mode, or diff the `ventilation` outputs.)*
+3. **Surface ventilation** per experiment + diff — 𝒱↑ (forward leg, re-exposure)
+   and 𝒱↓ (`_traf` leg, Pasquier 2024 ventilation). *(Forward diff: Phase 1 via
+   `plot_Li_etal_ventilation_diff.sh`; adjoint diff: same script with `TRAF=yes`
+   once Phase 2's `ventilation` steps have run.)*
 
 ## Housekeeping
 - Keep §7 of `Li-etal_simulations.md` updated with job IDs / drifts as runs land.
