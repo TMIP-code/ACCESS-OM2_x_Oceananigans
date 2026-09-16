@@ -42,8 +42,15 @@ julia --project src/plot_ventilation.jl
 Required env vars: PARENT_MODEL, EXPERIMENT (auto from PM if unset),
 VELOCITY_SOURCE, W_FORMULATION, ADVECTION_SCHEME, TIMESTEPPER.
 Optional: LUMP_AND_SPRAY, TRAF, PARTITION_X, PARTITION_Y, TW1 (default
-TIME_WINDOW), TW2 (default unset → single-window figure). E.g. the original
-cross-decade figure is `TW1=1968-1977 TW2=1999-2008`.
+TIME_WINDOW), and ONE of
+  TW2           — second input = this experiment at another window (the original
+                  cross-decade figure is `TW1=1968-1977 TW2=1999-2008`);
+  EXPERIMENT_B  — second input = another experiment at TW1 (e.g. Li et al.
+                  `EXPERIMENT=…wthp EXPERIMENT_B=…wthmp` → meltwater effect);
+                  output goes to outputs/comparisons/{EXP}_vs_{EXP_B}/{MC}/
+                  `{calV}_{leg}_expdiff_{TW1}.png` (dir override: VENT_PLOT_DIR).
+Neither → single-input figure (row 1 only). LABEL_A / LABEL_B override the
+panel + legend labels of inputs 1 / 2.
 """
 
 @info "Loading packages"
@@ -82,10 +89,20 @@ py = parse(Int, get(ENV, "PARTITION_Y", "1"))
 gpu_tag = (px == 1 && py == 1) ? "" : "$(px)x$(py)"
 
 # Time windows from ENV (were hard-coded 1968-1977 / 1999-2008 until after
-# commit a93b4df). TW2 unset → single-window figure (no difference row).
+# commit a93b4df). The difference row (c)/(d) compares input 2 − input 1, where
+# input 2 is EITHER another time window of this experiment (TW2) OR another
+# experiment at the same window (EXPERIMENT_B, e.g. Li et al. wthmp − wthp).
+# Neither set → single-input figure (row 1 only).
 const TW1 = get(ENV, "TW1", require_env("TIME_WINDOW"))
 const TW2 = get(ENV, "TW2", "")
+const EXPERIMENT_B = get(ENV, "EXPERIMENT_B", "")
+(!isempty(TW2) && !isempty(EXPERIMENT_B)) && error("Set at most one of TW2 / EXPERIMENT_B (got TW2=$TW2, EXPERIMENT_B=$EXPERIMENT_B)")
 const two_windows = !isempty(TW2)
+const two_experiments = !isempty(EXPERIMENT_B)
+const has_diff = two_windows || two_experiments
+# Panel/legend labels for the two inputs (override with LABEL_A / LABEL_B).
+const LABEL_1 = get(ENV, "LABEL_A", two_experiments ? experiment : TW1)
+const LABEL_2 = get(ENV, "LABEL_B", two_windows ? TW2 : EXPERIMENT_B)
 
 # Experiment-level outputs root (parent of the per-TW dirs). outputdir from
 # load_project_config is per-TIME_WINDOW, so the experiment-level dir is one
@@ -96,8 +113,8 @@ omega = parse_omega()
 omega_suffix = omega.suffix
 vent_basename = "ventilation$(omega_suffix).jld2"
 
-function ventilation_path(tw)
-    tw_root = joinpath(exp_outdir, tw)
+function ventilation_path(tw; exp_root = exp_outdir)
+    tw_root = joinpath(exp_root, tw)
     # Search both the gpu_tag root and the bare gpu_tag-less root (some
     # partitioned runs wrote to `periodic/{MC}` without the `{gpu_tag}` part).
     periodic_roots = unique(
@@ -120,7 +137,7 @@ function ventilation_path(tw)
         isfile(f) && return f
     end
     error(
-        "$vent_basename not found for TIME_WINDOW=$tw. Tried:\n" *
+        "$vent_basename not found for TIME_WINDOW=$tw under $exp_root. Tried:\n" *
             join(["  " * joinpath(d, vent_basename) for d in candidate_dirs], "\n") *
             "\nRun compute_ventilation_diagnostic.jl for TIME_WINDOW=$tw first " *
             "(or `bash scripts/driver.sh JOB_CHAIN=ventilation TIME_WINDOW=$tw …`).",
@@ -128,9 +145,19 @@ function ventilation_path(tw)
 end
 
 vent_file_1 = ventilation_path(TW1)
-vent_file_2 = two_windows ? ventilation_path(TW2) : nothing
+vent_file_2 = two_windows ? ventilation_path(TW2) :
+    two_experiments ? ventilation_path(TW1; exp_root = joinpath(dirname(exp_outdir), EXPERIMENT_B)) :
+    nothing
 
-plot_dir = joinpath(exp_outdir, "plots", model_config)
+# Experiment-vs-experiment figures belong to neither experiment's tree, so they
+# go under outputs/comparisons/ (override with VENT_PLOT_DIR, e.g. to sit next
+# to the Li et al. age difference panels).
+plot_dir = get(
+    ENV, "VENT_PLOT_DIR",
+    two_experiments ?
+        joinpath(dirname(dirname(exp_outdir)), "comparisons", "$(experiment)_vs_$(EXPERIMENT_B)", model_config) :
+        joinpath(exp_outdir, "plots", model_config),
+)
 mkpath(plot_dir)
 
 @info "plot_ventilation.jl configuration"
@@ -138,8 +165,8 @@ mkpath(plot_dir)
 @info "- EXPERIMENT    = $experiment"
 @info "- model_config  = $model_config"
 @info "- leg           = $leg_tag"
-@info "- TW1 input     = $vent_file_1  ($TW1)"
-two_windows && @info "- TW2 input     = $vent_file_2  ($TW2)"
+@info "- input 1       = $vent_file_1  ($LABEL_1)"
+has_diff && @info "- input 2       = $vent_file_2  ($LABEL_2)"
 @info "- output dir    = $plot_dir"
 flush(stdout); flush(stderr)
 
@@ -152,7 +179,7 @@ flush(stdout); flush(stderr)
 d1 = load(vent_file_1)
 
 calVdown_raw_1 = d1["calVdown_raw"]   # m³/m² (= m), NaN at dry cells
-vtot = d1["vtot"]                     # m³ — use TW1's; assert TW2 matches
+vtot = d1["vtot"]                     # m³ — use input 1's; assert input 2 matches
 Az_surf = d1["Az_surf"]               # m²
 
 # Normalise: % v_tot / (10,000 km)² — note the (10,000 km)² = 1e14 m², not 1e10.
@@ -161,15 +188,15 @@ norm_factor = 1.0e16 / vtot
 calV1 = calVdown_raw_1 .* norm_factor
 stats_fields = [("calV1", calV1)]
 
-if two_windows
+if has_diff
     @info "Loading $vent_file_2"
     flush(stdout); flush(stderr)
     d2 = load(vent_file_2)
     calVdown_raw_2 = d2["calVdown_raw"]
     size(calVdown_raw_1) == size(calVdown_raw_2) ||
-        error("Shape mismatch between TW1 ($(size(calVdown_raw_1))) and TW2 ($(size(calVdown_raw_2)))")
+        error("Shape mismatch between input 1 ($(size(calVdown_raw_1))) and input 2 ($(size(calVdown_raw_2)))")
     let δ = abs(d2["vtot"] - vtot) / vtot
-        δ < 1.0e-6 || @warn "v_tot differs between time windows" tw1_vtot = vtot tw2_vtot = d2["vtot"] reldiff = δ
+        δ < 1.0e-6 || @warn "v_tot differs between inputs" vtot_1 = vtot vtot_2 = d2["vtot"] reldiff = δ
     end
     calV2 = calVdown_raw_2 .* norm_factor
     calV_diff = calV2 .- calV1
@@ -214,6 +241,10 @@ lon_window_start = 20  # matches plotmap!'s default
 function pick_levels(maxv; user_p = nothing)
     p = if user_p !== nothing
         user_p
+    elseif !(isfinite(maxv) && maxv > 0)
+        # Degenerate data (e.g. identical inputs → zero diff): fall back to the
+        # literal Pasquier 2024 ladder rather than log10(0).
+        10.0
     else
         # Place maxv between the 4th (30p) and 5th (100p) levels.
         k = floor(Int, log10(maxv / 30))
@@ -225,7 +256,7 @@ end
 user_p = (haskey(ENV, "VENT_LEVELS_P") && !isempty(ENV["VENT_LEVELS_P"])) ?
     parse(Float64, ENV["VENT_LEVELS_P"]) : nothing
 maxv_mean = maximum(filter(isfinite, calV1))
-two_windows && (maxv_mean = max(maxv_mean, maximum(filter(isfinite, calV2))))
+has_diff && (maxv_mean = max(maxv_mean, maximum(filter(isfinite, calV2))))
 levels_mean = pick_levels(maxv_mean; user_p)
 @info "Mean panel levels = $levels_mean  (data max ≈ $maxv_mean)"
 
@@ -239,7 +270,7 @@ plot_levels_mean = scale_mean.(levels_mean)
 # Diff panels: same ladder, mirrored around 0. No explicit 0 in levels — the
 # middle interval [-p, p] is rendered as one white band centered on zero
 # (Pasquier 2024 convention).
-if two_windows
+if has_diff
     maxv_diff = maximum(abs, filter(isfinite, calV_diff))
     diff_pos = pick_levels(maxv_diff; user_p)
     levels_diff = Float32[-reverse(diff_pos[2:end]); diff_pos[2:end]]
@@ -287,7 +318,7 @@ zint_1 = zonal_integral(calV1, Az_surf, lat2D)
     "zonal_integral_1  total ≈ %+.3e %% v_tot  (sum × DLAT)",
     sum(zint_1) * DLAT,
 )
-if two_windows
+if has_diff
     zint_2 = zonal_integral(calV2, Az_surf, lat2D)
     zint_diff = zonal_integral(calV_diff, Az_surf, lat2D)
     @info @sprintf(
@@ -364,11 +395,11 @@ co11 = plotmap!(
 add_coastlines!(ax11)
 ylims!(ax11, (-90, 90))
 text!(
-    ax11, 0, 1; text = rich("(a) ", parentmodel, " — ", TW1),
+    ax11, 0, 1; text = rich("(a) ", parentmodel, " — ", LABEL_1),
     align = (:left, :top), space = :relative, offset = (5, -5), font = :bold,
 )
 # Hide the top map's x tick labels only when the diff row sits below it.
-two_windows && hidexdecorations!(ax11; ticks = false, grid = false, ticklabels = true, label = true)
+has_diff && hidexdecorations!(ax11; ticks = false, grid = false, ticklabels = true, label = true)
 
 # ----- col 3, row 1: (b) zonal-integral side panel --------------------------
 ax12 = Axis(
@@ -382,10 +413,10 @@ ylims!(ax12, (-90, 90))
 linkyaxes!(ax12, ax11)
 hideydecorations!(ax12; ticks = false, grid = false)
 lin1 = lines!(ax12, zint_1, LAT_BIN_CENTRES; color = tw1_color, linewidth = 2)
-if two_windows
+if has_diff
     lin2 = lines!(ax12, zint_2, LAT_BIN_CENTRES; color = tw2_color, linewidth = 2)
     axislegend(
-        ax12, [lin1, lin2], [TW1, TW2];
+        ax12, [lin1, lin2], [LABEL_1, LABEL_2];
         position = :rb, framevisible = false, padding = (3, 3, 3, 3),
         margin = (3, 3, 3, 3), rowgap = 0, patchsize = (10, 10),
     )
@@ -395,7 +426,7 @@ text!(
     align = (:left, :top), space = :relative, offset = (5, -5), font = :bold,
 )
 
-if two_windows
+if has_diff
 
     # ----- col 1, row 2: vertical colorbar for the diff panels ------------------
     N_diff = length(levels_diff) - 1
@@ -432,7 +463,7 @@ if two_windows
     add_coastlines!(ax21)
     ylims!(ax21, (-90, 90))
     text!(
-        ax21, 0, 1; text = rich("(c) ", TW2, " − ", TW1),
+        ax21, 0, 1; text = rich("(c) ", LABEL_2, " − ", LABEL_1),
         align = (:left, :top), space = :relative, offset = (5, -5), font = :bold,
     )
 
@@ -471,14 +502,16 @@ if two_windows
         align = (:left, :top), space = :relative, offset = (5, -5), font = :bold,
     )
 
-end # two_windows
+end # has_diff
 
 # ----- Figure title ---------------------------------------------------------
+# Two windows: the experiment is implicit; two experiments: they are named in
+# the panels, so give the shared window; single: name the experiment.
 Label(
     fig[0, 1:3];
     text = rich(
         "Surface ventilation ", leg_label_long, " — ", parentmodel,
-        two_windows ? "" : " $(experiment)",
+        two_windows ? "" : two_experiments ? " — $(TW1)" : " $(experiment)",
         " (", model_config, ")"
     ),
     fontsize = 18, tellwidth = false,
@@ -499,7 +532,7 @@ resize_to_layout!(fig)
 # Save
 ################################################################################
 
-tw_suffix = two_windows ? "" : "_$(TW1)"
+tw_suffix = two_windows ? "" : two_experiments ? "_expdiff_$(TW1)" : "_$(TW1)"
 outputfile = joinpath(plot_dir, "$(calV_tag)_$(leg_tag)$(tw_suffix)$(omega_suffix).png")
 @info "Saving $outputfile"
 flush(stdout); flush(stderr)
