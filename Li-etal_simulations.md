@@ -499,8 +499,8 @@ forward M; NK solves the adjoint (`INITIAL_AGE=0`, then `latest` restarts).
 
 | exp | TMbuild (invVMtV) | NK run 1 (`INITIAL_AGE=0`) | NK restart 2 (`latest`) | NK restart 3 (`latest`) |
 |---|---|---|---|---|
-| wthp  | `178896263` ✓ | `178896264` — Φ! #1 clean (0 NaN); iter 1 done at 21 Φ!, drift 0.983 → **0.122**; walltime-killed mid-iter-2 (43 Φ!) | `179103029` — iter 2 done (**33 JVPs**), `newton_iterate_02`, drift 0.122 → **1.38e-4**; walltime 9 JVPs into iter 3 (lost) | `179435291` 🔄 (submitted 2026-09-20) |
-| wthmp | `178896265` ✓ | `178896266` — iter 1 done at 19 Φ!, drift 0.984 → **0.126**; walltime-killed mid-iter-2 (44 Φ!) | `179103030` — iter 2 done (**30 JVPs**), `newton_iterate_02`, drift 0.126 → **1.70e-4**; walltime 12 JVPs into iter 3 (lost) | `179435292` 🔄 (submitted 2026-09-20) |
+| wthp  | `178896263` ✓ | `178896264` — Φ! #1 clean (0 NaN); iter 1 done at 21 Φ!, drift 0.983 → **0.122**; walltime-killed mid-iter-2 (43 Φ!) | `179103029` — iter 2 done (**33 JVPs**), `newton_iterate_02`, drift 0.122 → **1.38e-4**; walltime 9 JVPs into iter 3 (lost) | `179435291` ✅ **CONVERGED** `ReturnCode.Success` — iter 3 (35 JVPs), drift 1.38e-4 → **1.34e-7**; 43 h, 707 GB host / 290 GB GPU; **mean adjoint age 921.5 yr** |
+| wthmp | `178896265` ✓ | `178896266` — iter 1 done at 19 Φ!, drift 0.984 → **0.126**; walltime-killed mid-iter-2 (44 Φ!) | `179103030` — iter 2 done (**30 JVPs**), `newton_iterate_02`, drift 0.126 → **1.70e-4**; walltime 12 JVPs into iter 3 (lost) | `179435292` ✅ **CONVERGED** `ReturnCode.Success` — iter 3 (32 JVPs), drift 1.70e-4 → **1.71e-7**; 39 h, 699 GB host / 290 GB GPU; **mean adjoint age 991.2 yr** |
 
 TRAF at 0.1° works: Φ! ≈ 63 min (same as forward), no fold-region blow-up at
 `TIMESTEP_MULT=1`. Iter 1 converges less than the forward's did (0.12 vs 0.016)
@@ -514,6 +514,39 @@ restart 3 ends.
 
 Watch: first Φ! call clears (no NaN); multi-restart to `ReturnCode.Success`; drop
 `TIMESTEP_MULT` if it blows up in the fold region (OM2-025 TRAF precedent).
+
+**✅ ADJOINT AGE (TRAF) COMPLETE — BOTH EXPERIMENTS (2026-09-24).** Three Newton
+iterations each (one 48 h job per iteration), no fold-region blow-up at
+`TIMESTEP_MULT=1`, no restart loop. Converged files:
+`…_LBS_traf/1x4/NK_Q4x4/age_Pardiso_Q4x4.jld2` (14.4 GB each).
+
+| experiment | mean forward age | mean adjoint age | adjoint drift |
+|---|---:|---:|---:|
+| wthp  | 921.1 yr | **921.5 yr** | 1.3e-7 |
+| wthmp | 990.7 yr | **991.2 yr** | 1.7e-7 |
+
+The volume-weighted mean adjoint age matches the forward mean to 0.05 % in both
+experiments — the expected identity for a uniform-source age (mean time since
+surface contact = mean time to next contact), so a strong independent check on
+the `invVMtV` adjoint synthesis + TRAF integrator at 0.1°.
+
+### TRAF post-NK diagnostics + plots (Phase 2) — submitted 2026-09-29
+
+Same chain and resources as Phase 1, with `TRAF=yes` (outputs under the
+`…_LBS_traf` tree; ventilation files are `calVdown_adjoint…` = 𝒱↓, the Pasquier
+2024 diagnostic).
+
+| step | wthp | wthmp |
+|---|---|---|
+| run1yrNK | `180124296` | `180124303` |
+| combine1yr | `180124297` | `180124304` |
+| ventilation | `180124298` | `180124306` |
+| plotNK | `180124299` | `180124307` |
+| plotventilation | `180124300` | `180124308` |
+| ventseasonal | `180124301` | `180124309` |
+| ventmovie | `180124302` | `180124310` |
+| adjoint-age diff (both) | `180124709` (afterok both combine1yr) | |
+| 𝒱↓ ventilation diff (both) | `180124710` (afterok both ventilation) | |
 
 ### Forward post-NK diagnostics + plots (Phase 1) — submitted 2026-09-14
 

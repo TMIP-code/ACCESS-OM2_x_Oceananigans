@@ -63,9 +63,15 @@ next to the age panels under `outputs/comparisons/Li_etal_meltwater/{MC}/`.)
 
 ---
 
-## Phase 2 — TRAF adjoint age (Task G) — SUBMITTED (untested at 0.1°)
+## Phase 2 — TRAF adjoint age (Task G) — ✅ CONVERGED 2026-09-24; post-NK chain submitted 2026-09-29
 
-**Launched 2026-09-13** (both experiments), `JOB_CHAIN=TMbuild-NK`:
+Both adjoint solves converged in 3 Newton iterations / 3 × 48 h jobs
+(`178896264 → 179103029 → 179435291` wthp; `…266 → …030 → …292` wthmp).
+Mean adjoint age 921.5 / 991.2 yr = forward means to 0.05 % (uniform-source
+identity ✓). Post-NK chain + both TRAF difference plots are in flight — job IDs
+in `Li-etal_simulations.md` §7. **Remaining work is plotting only.**
+
+Original launch (for the record), `JOB_CHAIN=TMbuild-NK`:
 - wthp: TMbuild `178896263` → NK `178896264`
 - wthmp: TMbuild `178896265` → NK `178896266`
 
