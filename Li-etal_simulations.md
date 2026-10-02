@@ -541,12 +541,25 @@ Same chain and resources as Phase 1, with `TRAF=yes` (outputs under the
 | run1yrNK | `180124296` | `180124303` |
 | combine1yr | `180124297` | `180124304` |
 | ventilation | `180124298` | `180124306` |
-| plotNK | `180124299` | `180124307` |
+| plotNK | `180124299` ✓ 13h38 / 145 GB | `180124307` ✗ PBS exit −20 (system kill at 6.6 h, no PBS log; 11 PNGs + 6/10 MP4s written) → **`180318399`** (resubmitted 2026-10-02) |
 | plotventilation | `180124300` | `180124308` |
 | ventseasonal | `180124301` | `180124309` |
 | ventmovie | `180124302` | `180124310` |
 | adjoint-age diff (both) | `180124709` (afterok both combine1yr) | |
 | 𝒱↓ ventilation diff (both) | `180124710` (afterok both ventilation) | |
+
+2026-10-02 status: **15/16 exit 0** (run1yrNK 1h25–1h30; combine1yr 22–25 min,
+60–99 GB; ventilation 18–19 min, 47–140 GB; ventmovie 2h21; adjoint-age diff
+52 min / 138 GB; 𝒱↓ diff 6 min / 20 GB). Only the wthmp plotNK needs the rerun
+above. **All three deliverables now exist for both legs** under
+`outputs/comparisons/Li_etal_meltwater/{MC}{,_traf}/` (11 age panels + 1
+ventilation 2×2 each).
+
+First read of the adjoint results: meltwater lengthens time-to-re-emergence
+by ~100–200 yr through the whole interior (largest in the deep Pacific); the
+𝒱↓ (Pasquier 2024) difference is small and dipolar — a southward shift of the
+~45–55°S ventilation band (+ at ~45°S, − at ~55°S), less ventilation on the
+Antarctic shelf and in the Labrador Sea, with a near-zero global net.
 
 ### Forward post-NK diagnostics + plots (Phase 1) — submitted 2026-09-14
 
