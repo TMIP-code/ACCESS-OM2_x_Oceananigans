@@ -124,18 +124,53 @@ output I/O at this resolution, see the companion doc).
 
 | `VERT_IMPLICIT_ADV` | Status | Sim wall (s) | Max age (yr) | Mean age (yr) | Job ID |
 |---|---|---|---|---|---|
-| no  | queued (resubmit) | — | — | — | 182993498 (first try 182990497 ✗ API) |
-| yes | queued (resubmit) | — | — | — | 182993507 (first try 182990498 ✗ API) |
+| no  | ✅ exit 0 | 64.9 | 1.691 | 0.710 | 182993498 (first try 182990497 ✗ API) |
+| yes | ✅ exit 0 | 65.3 | 1.691 | 0.710 | 182993507 (first try 182990498 ✗ API) |
 
-Reference (explicit, from timestep_multiplier.md, older MODEL_CONFIG):
-AB2-M=4 → 78.1 s, max 1.855 yr, mean 0.977 yr (job 168060703).
+Max / mean here are `max_drift_years` / `mean_drift_years` from the
+`1-year drift residual` block (= age at t = 1 yr since `INITIAL_AGE=0`);
+the volume-weighted RMS is 0.98147 yr in both. The two runs agree to
+~1e-8 yr at t = 1 yr — i.e. the final state is bitwise-close, because at
+Δt = 6 h the split only ever activates at a handful of cells.
+
+Where it *does* activate is telling. The progress log's `max(age)`
+hot spot differs in exactly one snapshot:
+
+| t (yr) | explicit max(age) @ (i,j,k) | VIA max(age) @ (i,j,k) |
+|---|---|---|
+| 0.500 | 1.2 @ (331, 163, 44) | 1.2 @ (331, 163, 44) |
+| 0.583 | 1.1 @ (332, 168, 45) | 1.1 @ (332, 168, 45) |
+| 0.667 | **2.4 @ (331, 160, 40)** | **1.2 @ (332, 170, 45)** |
+| 0.750 | 1.3 @ (305, 299, 25) | 1.3 @ (305, 299, 25) |
+
+The explicit run's transient 2.4-yr overshoot at (331, 160, 40) is the
+same tropical-Pacific column where the explicit AB2-M=6 NK forward map
+blew up (`(331, 160, 39)`, [timestep_multiplier_NK.md § Failure modes](timestep_multiplier_NK.md#failure-modes)).
+With VIA that overshoot is gone (1.2 yr, elsewhere) — the vertical-CFL
+cap is biting precisely at the cell that sets the explicit wall. The
+overshoot is transient at M=4 (both runs end at the same (305, 299, 25)
+raw max), which is consistent with M=4 being stable and M=6 not.
+
+Reference (explicit, from timestep_multiplier.md, older MODEL_CONFIG
+cgridtransports/wdiagnosed): AB2-M=4 → 78.1 s, max 1.855 yr, mean
+0.977 yr (job 168060703). Not directly comparable (different velocity
+source / w formulation), hence the fresh explicit control above.
 
 ### Phase 2 — OM2-1 `run1yr`, `M=6` (9 h) and `M=12` (18 h)
 
+**The explicit `M=6` row is the control that must fail.** The ✗ for
+AB2-M=6 in [timestep_multiplier.md](timestep_multiplier.md#om2-1-δt_base--5400-s)
+was never a standalone `run1yr`: it is the NK inner forward map crashing
+(Φ! call #16), under the older cgridtransports/wdiagnosed config. No
+standalone OM2-1 log or output dir at `_DTx6`/`_DTx12` existed before
+this phase. If the explicit M=6 run turns out stable at today's defaults,
+M=6 is not a discriminating rung and the test moves to M=12 (where AB2
+stalled in NK and SRK2 went to signed garbage standalone).
+
 | `M` | Δt | `VERT_IMPLICIT_ADV` | Status | Sim wall (s) | Max age (yr) | Job ID |
 |---|---|---|---|---|---|---|
-| 6  | 9 h  | no  | — | — | — | — |
-| 6  | 9 h  | yes | — | — | — | — |
+| 6  | 9 h  | no  | queued | — | — | 182996809 |
+| 6  | 9 h  | yes | queued | — | — | 182996810 |
 | 12 | 18 h | no  | — | — | — | — |
 | 12 | 18 h | yes | — | — | — | — |
 
