@@ -171,8 +171,40 @@ stalled in NK and SRK2 went to signed garbage standalone).
 |---|---|---|---|---|---|---|
 | 6  | 9 h  | no  | ✗ **unstable** (exit 0!) | 65.4 | 7.1e+28 | 182996809 |
 | 6  | 9 h  | yes | ✅ stable | 69.1 | 1.701 | 182996810 |
-| 12 | 18 h | no  | queued | — | — | 183007641 |
-| 12 | 18 h | yes | queued | — | — | 183007645 |
+| 12 | 18 h | no  | ✗ unstable (exit 0!) | — | 8.7e+79 | 183007641 |
+| 12 | 18 h | yes | ✗ unstable (exit 0!) | — | 3.3e+78 | 183007645 |
+
+**M=12 verdict — a different wall, and VIA does not touch it.** Both
+runs blow up *identically* from the same cell, starting one snapshot
+earlier than the M=6 explicit failure and far from the M=6 hot spot:
+
+| t (yr) | explicit max(age) @ (i,j,k) | VIA max(age) @ (i,j,k) |
+|---|---|---|
+| 0.083 | 0.12 @ (305, 299, 25) | 0.12 @ (305, 299, 25) |
+| 0.167 | **13 @ (237, 140, 37)** | **13 @ (237, 140, 37)** |
+| 0.250 | 4.0e+05 @ (237, 140, 37) | 4.0e+05 @ (237, 140, 37) |
+| 0.333 | 8.7e+10 @ (237, 140, 37) | 8.7e+10 @ (237, 140, 37) |
+| 0.500 | 3.4e+25 @ (237, 141, 38) | 3.3e+25 @ (237, 141, 38) |
+| 1.000 | 8.7e+79 @ (233, 147, 42) | 3.3e+78 @ (233, 148, 42) |
+
+The two trajectories agree to 2 digits through t = 0.5 yr, i.e. the
+vertical-CFL cap is not active anywhere near (237, 140, 37) during the
+onset — this instability is **horizontal / integrator-side** (AB2 +
+centered-2 at Δt = 18 h, horizontal CFL ≈ 0.65 per
+[timestep_multiplier.md](timestep_multiplier.md#om2-1-δt_base--5400-s)),
+exactly the regime where SRK2 also failed and only SRK3 survived
+explicitly. Vertically implicit advection cannot help there by
+construction (horizontal advection stays fully explicit).
+
+**OM2-1 standalone conclusion.** With `VERT_IMPLICIT_ADV=yes`, AB2 +
+centered2 goes from M=4 (6 h) to **M=6 (9 h)** — 1.5× over today's
+production `TIMESTEP_MULT=4`, 6× over Δt_base, at the per-step cost of
+AB2. The next divisor (M=12, 18 h) is an AB2/horizontal wall, so the
+remaining headroom on OM2-1 is integrator-side (SRK3-M=12 already works
+explicitly, so VIA has nothing left to buy there). The real payoff is
+expected at OM2-025 / OM2-01 where the documented walls (fold cell
+(1288, 1047, ~35) at OM2-025; every rung at OM2-01) are vertical-CFL
+hot spots — to be tested after the NK phase.
 
 **M=6 verdict — the criterion is met.** Explicit AB2 at Δt = 9 h blows up
 and VIA at the same Δt does not:
@@ -212,9 +244,29 @@ and VIA at the same Δt does not:
 > `src/shared_utils/simulation.jl` (separate commit; don't read exit 0
 > as "stable" in these tables without the max-age column).
 
-### Phase 3 — NK pipeline
+### Phase 3 — NK pipeline (OM2-1, AB2, centered2)
 
-TBD.
+Two chains, same defaults otherwise (`INITIAL_AGE=0`, `TM_SOURCE=const`,
+`LINEAR_SOLVER=Pardiso`, `LUMP_AND_SPRAY=2x2`, `JVP_METHOD=exact`):
+
+- **Baseline** — explicit AB2-M=4 (today's production Δt): `TMbuild-NK`
+  in one driver call.
+- **VIA** — AB2-M=6 with `VERT_IMPLICIT_ADV=yes` for NK. The TM must be
+  built explicitly (guard in matrix_setup.jl), so: driver call 1
+  `VERT_IMPLICIT_ADV=no TIMESTEP_MULT=6 JOB_CHAIN=TMbuild`; driver call 2
+  `VERT_IMPLICIT_ADV=yes TIMESTEP_MULT=6 TMBUILD_JOB=<id> JOB_CHAIN=NK`
+  (NK's preconditioner path resolves to the `_DTx6` TM without `_VIA`
+  via the auto-derived `TM_MODEL_CONFIG`).
+
+No explicit AB2-M=6 NK control is run: its forward map already fails
+standalone (Phase 2), and it crashed in the earlier NK campaign.
+
+| Chain | M | VIA | TMbuild | NK | Status | NK wall | Φ! calls | Final ‖G‖_∞ | mean age (yr) |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline | 4 | no  | pending | pending | — | — | — | — | — |
+| VIA      | 6 | yes | pending | pending | — | — | — | — | — |
+
+Ideal NK speedup VIA/baseline = 6/4 = 1.5× if Φ! count is unchanged.
 
 ## Log
 
