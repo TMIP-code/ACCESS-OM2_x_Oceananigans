@@ -68,7 +68,7 @@ simulation.output_writers[:c] = JLD2Writer(
     model, model.tracers;
     schedule = IterationInterval(1),
     filename = "test_jld2_deadlock_rank$(rank)",
-    overwrite_existing = true,
+    overwrite_files = true,
     # including = [],  # ← uncomment to fix the deadlock
 )
 

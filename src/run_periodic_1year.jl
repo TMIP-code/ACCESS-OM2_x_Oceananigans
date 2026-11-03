@@ -92,7 +92,7 @@ simulation.output_writers[:fields] = JLD2Writer(
     model, output_fields;
     schedule = TimeInterval(prescribed_Δt / 2),  # half-monthly snapshots (25 total)
     filename = output_prefix,
-    overwrite_existing = true,
+    overwrite_files = true,
     array_type = Array{Float64},
 )
 

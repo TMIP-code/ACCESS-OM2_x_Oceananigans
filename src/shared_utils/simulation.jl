@@ -114,7 +114,7 @@ function setup_age_simulation(
             # Only the age output depends on OMEGA — velocities/η are unchanged
             # by the source mask, so they share a single file across OMEGA values.
             filename = joinpath(age_output_dir, "$(name)_$(duration_tag)$(name === :age ? omega_suffix : "")"),
-            overwrite_existing = true,
+            overwrite_files = true,
             with_halos = true,
             # array_type = Array{Float64},  # causes ReadOnlyMemoryError in solve_batched_tridiagonal_system_z! on serial CPU diagcpuserial (unexplained — unrelated to output writers)
             including = [],  # workaround for #5410: serializeproperty! deadlocks on distributed

@@ -290,7 +290,7 @@ function run_jld2writer_test(test_name, model, output_fields, Δt)
             model, output_fields;
             schedule = TimeInterval(Δt),
             filename = filename,
-            overwrite_existing = true,
+            overwrite_files = true,
             with_halos = true,
         )
         @info "Rank $rank: [$test_name] JLD2Writer created"
