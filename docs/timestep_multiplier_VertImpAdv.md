@@ -124,8 +124,8 @@ output I/O at this resolution, see the companion doc).
 
 | `VERT_IMPLICIT_ADV` | Status | Sim wall (s) | Max age (yr) | Mean age (yr) | Job ID |
 |---|---|---|---|---|---|
-| no  | pending | — | — | — | — |
-| yes | pending | — | — | — | — |
+| no  | queued | — | — | — | 182990497 |
+| yes | queued | — | — | — | 182990498 |
 
 Reference (explicit, from timestep_multiplier.md, older MODEL_CONFIG):
 AB2-M=4 → 78.1 s, max 1.855 yr, mean 0.977 yr (job 168060703).
@@ -153,4 +153,7 @@ TBD.
   on the login node with `Pkg.Artifacts.ensure_artifact_installed` and
   resubmitted the precompile pair (182986882 CPU → 182986883 GPU).
   `oneTBB_jll` was already in the main-branch Manifest, so this was latent,
-  not new to v4. Phase 1 jobs are chained `afterok` on 182986883.
+  not new to v4. The resubmitted pair finished cleanly (24 deps built) before
+  Phase 1 was submitted, so no `afterok` chaining was needed.
+- 2026-11-03 — Phase 1 submitted (commit `ad96bff`): 182990497 (explicit)
+  and 182990498 (`VERT_IMPLICIT_ADV=yes`), both `gpuvolta`, 30 min walltime.
