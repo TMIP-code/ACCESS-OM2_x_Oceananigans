@@ -15,7 +15,7 @@ using Oceananigans.Architectures: CPU
 using Oceananigans.BoundaryConditions: FPivotZipperBoundaryCondition, FieldBoundaryConditions, fill_halo_regions!
 using Oceananigans.Grids: zspacings
 using Oceananigans.ImmersedBoundaries: mask_immersed_field!
-using Oceananigans.Models.HydrostaticFreeSurfaceModels: _update_zstar_scaling!, surface_kernel_parameters
+using Oceananigans.Models.HydrostaticFreeSurfaceModels: update_zstar_scaling!
 using Oceananigans.OutputReaders: Cyclical, OnDisk
 using Oceananigans.Units: days, seconds
 year = years = 365.25days
@@ -250,7 +250,7 @@ for month in 1:12
     println("month $month")
     flush(stdout)
 
-    # ── η (set first so _update_zstar_scaling! runs before the dht check) ────
+    # ── η (set first so update_zstar_scaling! runs before the dht check) ────
     println("- η"); flush(stdout)
     η_data = readcubedata(η_ds.eta_t[month = At(month)]).data
     map!(x -> isnan(x) ? zero(x) : x, η_data, η_data)
@@ -260,7 +260,7 @@ for month in 1:12
     set!(η_monthly_ts, η, month)
 
     # Update z-star grid scaling (so Δzstar reflects current η for the optional dht check)
-    launch!(architecture(grid), grid, surface_kernel_parameters(grid), _update_zstar_scaling!, η, grid)
+    update_zstar_scaling!(grid, η)
 
     # ── dht consistency check (optional; DHT_CHECK=yes) ──────────────────────
     # mask_immersed_field! sets immersed cells to NaN in both fields so that
@@ -274,7 +274,7 @@ for month in 1:12
         set_kreversed!(dht_diag, dht_data)
         mask_immersed_field!(dht_diag, NaN)
 
-        compute!(Δzstar)                   # Δr * σⁿ with current σ after _update_zstar_scaling!
+        compute!(Δzstar)                   # Δr * σⁿ with current σ after update_zstar_scaling!
         mask_immersed_field!(Δzstar, NaN)
 
         wet_ratio = filter(!isnan, vec(Array(interior(dht_diag)) ./ Array(interior(Δzstar))))

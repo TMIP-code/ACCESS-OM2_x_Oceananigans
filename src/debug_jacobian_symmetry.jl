@@ -22,7 +22,7 @@ using Oceananigans
 using Oceananigans.TurbulenceClosures
 using Oceananigans.Models.HydrostaticFreeSurfaceModels
 using Oceananigans.Models.HydrostaticFreeSurfaceModels:
-    hydrostatic_free_surface_tracer_tendency, _update_zstar_scaling!, surface_kernel_parameters
+    hydrostatic_free_surface_tracer_tendency, update_zstar_scaling!
 using Oceananigans.ImmersedBoundaries: mask_immersed_field!
 using Oceananigans.BoundaryConditions: FieldBoundaryConditions, fill_halo_regions!
 using Oceananigans.Grids: on_architecture, MutableVerticalDiscretization
@@ -59,7 +59,7 @@ Ly = 1.0e5  # domain extent in y (m)
 flush(stdout); flush(stderr)
 
 # MutableVerticalDiscretization makes the grid a MutableGridOfSomeKind,
-# enabling _update_zstar_scaling! to work exactly as in create_matrix.jl.
+# enabling update_zstar_scaling! to work exactly as in create_matrix.jl.
 z_faces = collect(range(-H, 0, length = Nz + 1))
 underlying_grid = RectilinearGrid(
     arch;
@@ -173,7 +173,7 @@ jacobian_model = HydrostaticFreeSurfaceModel(
 @info "Initialising z-star scaling from constant η"
 flush(stdout); flush(stderr)
 
-launch!(CPU(), grid, surface_kernel_parameters(grid), _update_zstar_scaling!, η_const, grid)
+update_zstar_scaling!(grid, η_const)
 fill_halo_regions!(jacobian_model.tracers.ADc)
 
 @info "Model state initialised"

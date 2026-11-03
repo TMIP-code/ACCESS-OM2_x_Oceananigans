@@ -35,7 +35,7 @@ using Oceananigans.Architectures: CPU
 include("matrix_setup.jl")
 
 using Oceananigans.BoundaryConditions: fill_halo_regions!
-using Oceananigans.Models.HydrostaticFreeSurfaceModels: _update_zstar_scaling!, surface_kernel_parameters
+using Oceananigans.Models.HydrostaticFreeSurfaceModels: update_zstar_scaling!
 using Oceananigans.Utils: launch!
 using Oceananigans.OutputReaders: InMemory
 
@@ -108,7 +108,7 @@ for m in 1:n_months
     set!(η_constant, interior(η_ts[m])); fill_halo_regions!(η_constant)
 
     # zstar scaling from this month's η (mirrors the const build's single call)
-    launch!(CPU(), grid, surface_kernel_parameters(grid), _update_zstar_scaling!, η_constant, grid)
+    update_zstar_scaling!(grid, η_constant)
 
     @time "Jacobian at month $mlabel" jacobian!(
         mytendency!, GADcvec, jac_buffer, jac_prep,

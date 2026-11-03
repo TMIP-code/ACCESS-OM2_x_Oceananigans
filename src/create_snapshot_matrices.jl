@@ -38,7 +38,7 @@ using Oceananigans.TurbulenceClosures
 using Oceananigans.TurbulenceClosures: AdvectiveFormulation, DiffusiveFormulation
 using Oceananigans.Models.HydrostaticFreeSurfaceModels
 using Oceananigans.Models.HydrostaticFreeSurfaceModels: hydrostatic_free_surface_tracer_tendency,
-    _update_zstar_scaling!, surface_kernel_parameters
+    update_zstar_scaling!
 using Oceananigans.ImmersedBoundaries: mask_immersed_field!
 using Oceananigans.Architectures: CPU
 using Oceananigans.BoundaryConditions: FPivotZipperBoundaryCondition, FieldBoundaryConditions,
@@ -318,7 +318,7 @@ if GM_REDI
     set!(jacobian_model.tracers.S, S_constant)
 end
 
-launch!(CPU(), grid, surface_kernel_parameters(grid), _update_zstar_scaling!, η_constant, grid)
+update_zstar_scaling!(grid, η_constant)
 fill_halo_regions!(jacobian_model.tracers.ADc)
 
 @info "Model state initialised"
@@ -486,7 +486,7 @@ for i_snap in 1:n_usable
     u_snap = v_snap = w_snap = η_snap = nothing  # free memory
 
     # Update zstar scaling from this snapshot's η
-    launch!(CPU(), grid, surface_kernel_parameters(grid), _update_zstar_scaling!, η_constant, grid)
+    update_zstar_scaling!(grid, η_constant)
 
     # Compute Jacobian
     @time "Jacobian at snapshot $snap_label" jacobian!(
