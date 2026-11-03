@@ -124,8 +124,8 @@ output I/O at this resolution, see the companion doc).
 
 | `VERT_IMPLICIT_ADV` | Status | Sim wall (s) | Max age (yr) | Mean age (yr) | Job ID |
 |---|---|---|---|---|---|
-| no  | queued | — | — | — | 182990497 |
-| yes | queued | — | — | — | 182990498 |
+| no  | queued (resubmit) | — | — | — | 182993498 (first try 182990497 ✗ API) |
+| yes | queued (resubmit) | — | — | — | 182993507 (first try 182990498 ✗ API) |
 
 Reference (explicit, from timestep_multiplier.md, older MODEL_CONFIG):
 AB2-M=4 → 78.1 s, max 1.855 yr, mean 0.977 yr (job 168060703).
@@ -157,3 +157,11 @@ TBD.
   Phase 1 was submitted, so no `afterok` chaining was needed.
 - 2026-11-03 — Phase 1 submitted (commit `ad96bff`): 182990497 (explicit)
   and 182990498 (`VERT_IMPLICIT_ADV=yes`), both `gpuvolta`, 30 min walltime.
+  **Both failed (exit 1, ~4 min)** at `setup_age_simulation` →
+  `JLD2Writer`: Oceananigans 0.117 renamed the keyword `overwrite_existing`
+  to `overwrite_files`. Not VIA-related: the VIA log shows the model built
+  with `AdaptiveVerticallyImplicitDiscretization(cfl=0.5)` on
+  `Centered(order=2)` at Δt = 21600 s. Fixed at the 5 call sites
+  (commit `129b744`) and resubmitted: 182993498 (explicit) / 182993507
+  (VIA). Expect further 0.107→0.117 API fallout further down the scripts
+  (NK, plotting) — fix as encountered.
