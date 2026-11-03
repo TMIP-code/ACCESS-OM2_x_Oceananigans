@@ -1,0 +1,167 @@
+# VIA coverage probe (`probeVIA`): how much of the grid goes implicit?
+
+Offline, read-only diagnostic for the adaptive vertically implicit tracer
+advection (`VERT_IMPLICIT_ADV=yes`, Oceananigans 0.117
+`AdaptiveVerticallyImplicitDiscretization(; cfl)`; see
+[timestep_multiplier_VertImpAdv.md](timestep_multiplier_VertImpAdv.md)). It
+answers, for the prescribed monthly `w` of a parent model and every valid
+`TIMESTEP_MULT` M, *which* and *how many* cell faces the scheme would switch
+to its implicit first-order-upwind branch — without running the model.
+
+Script: [src/probe_VIA_coverage.jl](../src/probe_VIA_coverage.jl) (CPU only).
+PBS wrapper: [scripts/debugging/probe_VIA_coverage.sh](../scripts/debugging/probe_VIA_coverage.sh).
+Driver step: `probeVIA` (no dependencies; sibling of `probeCFL`).
+
+## What is measured
+
+The split is purely kinematic. At every `(Center, Center, Face)` point — where
+`w` lives — the scheme evaluates (`explicit_velocity_scaleᶜᶜᶠ` in the fork's
+`src/Advection/adaptive_implicit_vertical_advection.jl`)
+
+```
+α(i,j,k) = |w(i,j,k)| · Δt · Δz⁻¹ᶜᶜᶠ(i,j,k)
+```
+
+and wherever `α > cfl` it caps the explicit vertical velocity to
+`wᵉ = w · cfl/α` and advects the remainder `wⁱ = w − wᵉ` with first-order
+upwind inside the implicit tridiagonal solve. The probe calls such a face
+**implicit-active**. Since `Δt = M · Δt_base`, `α(M) = M · α(1)` exactly, so
+one pass over the 12 snapshots gives the whole `TIMESTEP_MULT` ladder (the
+valid divisors of `N_base = year / Δt_base`, capped at `Δt ≤ 18 h` as in
+[timestep_multiplier.md § Valid multipliers](timestep_multiplier.md#valid-multipliers)).
+
+Counting convention:
+
+- **Faces, not cells.** The face is the thing that is split; each active face
+  adds one implicit-upwind coupling between the two cells it separates.
+  Faces `k = 1` (sea floor / bottom boundary) and `k = Nz+1` (surface) carry
+  `w = 0` and are never active.
+- **Wet faces only**: `!peripheral_node(i, j, k, grid, Center(), Center(),
+  Face())` on the immersed-boundary grid, i.e. faces between two wet cells
+  (checked against `compute_wet_mask`: a face is wet iff both adjacent cells
+  are). OM2-1 has 2 638 170 wet faces vs 2 707 983 wet cells.
+- **Wet columns**: columns with at least one wet cell (`compute_wet_mask`).
+- `Δz` is the resting (η = 0, z★ scaling σ = 1) partial-cell thickness, as in
+  the offline runs: plain `Δz⁻¹ᶜᶜᶠ` on the static grid.
+- `Cyclical` linear-in-time interpolation makes intermediate `w` a convex
+  combination of neighbouring snapshots, so the per-snapshot α bounds α over
+  the year cell-wise.
+
+Reported per M (stdout table, also `VIA_coverage_table.tsv`):
+
+| column | meaning |
+|---|---|
+| `face% mean` / `max` | active wet faces / all wet faces, mean and max over the 12 snapshots |
+| `col% mean` / `any` | wet columns with ≥ 1 active face: mean over snapshots / in at least one snapshot |
+| `maxcnt` | largest per-column count of active faces in a single snapshot |
+| `maxΣ` | largest per-column Σ over the 12 snapshots |
+| `α_max` | largest `|w| Δt / Δz` over all wet faces and snapshots (= M × α_max(1)) |
+
+plus the `(i,j,k)` / lon / lat / depth / `w` of the largest α and the smallest
+M with any active face. A per-level TSV (`VIA_coverage_profile_k.tsv`) gives
+the snapshot-mean active fraction of wet faces at each face level k, one
+column per M.
+
+## How to run
+
+```bash
+PARENT_MODEL=ACCESS-OM2-1 JOB_CHAIN=probeVIA bash scripts/driver.sh
+PARENT_MODEL=ACCESS-OM2-025 TIME_WINDOW=1999-2008 JOB_CHAIN=probeVIA bash scripts/driver.sh
+PARENT_MODEL=ACCESS-OM2-1 VIA_CFL=0.3 JOB_CHAIN=probeVIA bash scripts/driver.sh
+```
+
+Knobs (all via the usual env plumbing in `scripts/env_defaults.sh`):
+
+| env var | default | effect |
+|---|---|---|
+| `VIA_CFL` | 0.5 | the `cfl` of the adaptive split; also tags the output dir (`cfl0p5`, `cfl0p3`, …) |
+| `VIA_MAX_DT_HOURS` | 18 | cap of the practical ladder (`Δt ≤` this) |
+| `VIA_PLOTS` | yes | `no` skips the PNG maps (fast table-only run) |
+| `TIME_WINDOW`, `EXPERIMENT` | per model | which preprocessed `monthly/` directory to read |
+| `VELOCITY_SOURCE`, `W_FORMULATION`, `PRESCRIBED_W_SOURCE` | per model | the w file is chosen exactly as `setup_model.jl` does: `w_from_{total,mass}_transport_monthly.jld2` for `wprescribed`+`parent`, the saved `w_diagnosed*_monthly.jld2` for `diagnosed` / `wdiagnosed` |
+| `TIMESTEP_MULT` | per model | only marks the "current" row in the table; the whole ladder is always probed |
+| `WALLTIME_PROBE` | 01:00:00 | PBS walltime |
+
+Resources: express queue, 12 CPUs × 4 GB. OM2-1 runs in ~3 min (grid + 12
+snapshots, one snapshot in memory at a time via the `OnDisk` backend, so it
+scales to OM2-01). Can also be run on a login node for OM2-1:
+`PARENT_MODEL=ACCESS-OM2-1 source scripts/env_defaults.sh && julia --project src/probe_VIA_coverage.jl`.
+
+## Outputs
+
+`outputs/{PM}/{EXP}/{TW}/probe_VIA/cfl{VIA_CFL}/` (log in
+`logs/julia/{PM}/{EXP}/{TW}/probe/VIA_<jobid>.log`):
+
+| file | content |
+|---|---|
+| `VIA_coverage_table.tsv` | the per-M table above |
+| `VIA_coverage_profile_k.tsv` | per-level snapshot-mean active fraction, one column per M |
+| `VIA_coverage.jld2` | `counts[i,j,t,m]` (Int32 active faces per column, snapshot, ladder entry), `sum_counts`, `max_counts`, `active_k[k,t,m]`, `α1max_col[i,j]` (per-column max α at M=1 — threshold map), ladder, times, wet masks, worst-face metadata |
+| `VIA_sum_M{M}.png` | map of Σ over the 12 snapshots of per-column active faces |
+| `VIA_max_M{M}.png` | map of the max over snapshots |
+| `VIA_months_M{M}.png` | 3×4 panel, one map per snapshot |
+| `VIA_profile_k.png` | the per-level profile, one line per M |
+
+Maps are on the tripolar cell centres (`plotmap!` quads, 20°E-centred), land
+in grey, zero-count ocean in white, counts in a discrete viridis ramp; every
+active column is additionally ringed in red because at 1° they are a handful
+of isolated cells that would otherwise vanish at figure resolution. Maps are
+only written for M with at least one active face in some snapshot.
+
+## Results — ACCESS-OM2-1, 1968-1977, cfl = 0.5
+
+`w_from_total_transport_monthly.jld2` (`VELOCITY_SOURCE=totaltransport`,
+`W_FORMULATION=wprescribed`, `PRESCRIBED_W_SOURCE=parent`), 360 × 300 × 50,
+2 638 170 wet faces, 69 813 wet columns. Login-node run of commit
+(see git log for `probe_VIA_coverage.jl`); PBS job: pending (see below).
+
+```
+   M         Δt    face% mean     face% max     col% mean      col% any   maxcnt     maxΣ      α_max
+   1     1.50 h             0             0             0             0        0        0     0.1623
+   2     3.00 h             0             0             0             0        0        0     0.3247
+   3     4.50 h             0             0             0             0        0        0      0.487
+   4     6.00 h     0.0001042     0.0004928      0.001432      0.008594        8       14     0.6494   ← current TIMESTEP_MULT
+   6     9.00 h     0.0007834       0.00235      0.008236       0.03581       13       31      0.974
+  12    18.00 h      0.008724       0.01342       0.08929        0.2564       17      141      1.948
+largest α: snapshot 4 at (i=284,j=275,k=50) zF=-2.3m lon=7.66 lat=78.11  w=-7.507e-05 m/s  α(M=1)=0.1623
+smallest M with any active face: 4;  M at which the worst face becomes active: M > 3.08
+```
+
+Per snapshot, active faces for M = (1 2 3 4 6 12):
+
+| snapshot | max α(M=1) | where | active faces |
+|---|---|---|---|
+| 1 | 0.116 | (251,248,50) 29.5°W 66.1°N, zF −2.3 m | 0 0 0 0 10 201 |
+| 2 | 0.136 | (285,276,50) 9.4°E 78.5°N, zF −2.3 m | 0 0 0 3 27 267 |
+| 3 | 0.159 | (285,276,50) | 0 0 0 5 27 281 |
+| 4 | 0.162 | (284,275,50) 7.7°E 78.1°N | 0 0 0 4 19 191 |
+| 5 | 0.115 | (251,248,50) | 0 0 0 0 5 142 |
+| 6 | 0.111 | (93,19,50) 172.5°E 72.8°S | 0 0 0 0 13 221 |
+| 7 | 0.153 | (331,160,42) 50.5°E 7.5°N, zF −41.7 m | 0 0 0 8 49 354 |
+| 8 | 0.142 | (332,165,42) 51.5°E 9.2°N | 0 0 0 13 62 342 |
+| 9 | 0.114 | (332,165,42) | 0 0 0 0 24 279 |
+| 10 | 0.105 | (93,19,50) | 0 0 0 0 2 172 |
+| 11 | 0.109 | (93,19,50) | 0 0 0 0 4 149 |
+| 12 | 0.104 | (93,19,50) | 0 0 0 0 6 163 |
+
+Reading:
+
+- With `cfl = 0.5` nothing is implicit up to M = 3 (4.5 h): the largest
+  vertical Courant number on the whole grid is 0.49. The split first bites at
+  M = 4 (the production Δt = 6 h) on ~14 column-snapshots in the year, and
+  even at M = 12 (18 h) it touches only 0.009 % of wet faces on average
+  (0.013 % in the worst month) and 0.26 % of columns at some point in the
+  year — a handful of hot spots, up to 17 faces deep in one column.
+- The hot spots are (i) the near-surface face `k = 50` (zF = −2.3 m, the
+  thinnest layer) in the Nordic/Barents seas, the Irminger basin and the Ross
+  Sea shelf (winter convection / ice-edge columns), and (ii) the Somali
+  upwelling at `(331-332, 160-165, k≈42)`, zF ≈ −42 m, in boreal summer
+  (snapshots 7-9) — the same `(331,160,40)` column where the explicit AB2
+  overshoot was found in the VIA 1-year tests. At M = 12 the Somali column
+  also lights up down to ~1000 m (`VIA_profile_k.png`).
+- Consistent with the explicit stability wall: AB2 M = 6 blows up without
+  VIA, and at M = 6 the global α_max is 0.97, i.e. the faces that go implicit
+  are exactly the ones at (or beyond) the explicit vertical CFL limit.
+
+PBS job (via `PARENT_MODEL=ACCESS-OM2-1 JOB_CHAIN=probeVIA bash scripts/driver.sh`):
+pending — job ID to be recorded once submitted.

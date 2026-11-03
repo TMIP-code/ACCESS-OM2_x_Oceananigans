@@ -100,6 +100,7 @@ if [ -z "${JOB_CHAIN:-}" ]; then
     echo "    TMbuild TMsnapshot TMsolve TMprecbench TMofflinefact NK run1yrNK ventilation plotNK plotNKtrace plotventilation ventseasonal ventmovie plotTM"
     echo "    plotgrid plot1yr plot10yr plot100yr plotMOC plotcrossres plotcrosszonal plotcrossvent plotcrossventprof"
     echo "    probeCFL (read-only: advective CFL of the input velocities; CFL_TARGET, CFL_LOCATE)"
+    echo "    probeVIA (read-only: adaptive vertically implicit advection coverage of the input w over the TIMESTEP_MULT ladder; VIA_CFL, VIA_MAX_DT_HOURS, VIA_PLOTS)"
     echo ""
     echo "  Shortcuts:"
     echo "    preprocessing  = prep-grid-vel-clo-diagnose_w-partition"
@@ -119,7 +120,7 @@ if [ -z "${JOB_CHAIN:-}" ]; then
 fi
 
 # --- Topological step order (for deterministic output in range expansion) ---
-ALL_STEPS=(prep grid vel clo diagnose_w partition probeCFL run1yr run1yrfast run1yrncu allocbench allocprofile run10yr run100yr runlong TMbuild TMsnapshot TMsolve TMprecbench TMofflinefact NK run1yrNK combine1yr ventilation plotgrid plotMLD plotAgeLog plotKVML plotNK plotNKtrace plotventilation ventseasonal ventmovie plotTM plot1yr plot10yr plot100yr plotMOC plotcrossres plotcrosszonal plotcrossvent plotcrossventprof compareNK)
+ALL_STEPS=(prep grid vel clo diagnose_w partition probeCFL probeVIA run1yr run1yrfast run1yrncu allocbench allocprofile run10yr run100yr runlong TMbuild TMsnapshot TMsolve TMprecbench TMofflinefact NK run1yrNK combine1yr ventilation plotgrid plotMLD plotAgeLog plotKVML plotNK plotNKtrace plotventilation ventseasonal ventmovie plotTM plot1yr plot10yr plot100yr plotMOC plotcrossres plotcrosszonal plotcrossvent plotcrossventprof compareNK)
 
 # --- Dependency DAG (parsed from scripts/pipeline.mmd) ---
 declare -A DAG
@@ -752,6 +753,15 @@ has_step probeCFL && \
     submit_job probeCFL "${WALLTIME_PROBE:-04:00:00}" \
         scripts/debugging/probe_CFL.sh \
         --vars "CFL_TARGET=${CFL_TARGET:-0.7},CFL_LOCATE=${CFL_LOCATE:-yes}" > /dev/null
+
+# probeVIA (no deps — read-only scan of the preprocessed grid + w FTS; reports
+# how much of the grid the adaptive vertically implicit advection would treat
+# implicitly across the TIMESTEP_MULT ladder, and maps it per column; VIA_CFL
+# travels in COMMON_VARS)
+has_step probeVIA && \
+    submit_job probeVIA "${WALLTIME_PROBE:-01:00:00}" \
+        scripts/debugging/probe_VIA_coverage.sh \
+        --vars "VIA_MAX_DT_HOURS=${VIA_MAX_DT_HOURS:-18},VIA_PLOTS=${VIA_PLOTS:-yes}" > /dev/null
 
 # plotMLD (no deps — reads preprocessed per-rank MLD partition files)
 has_step plotMLD && \
