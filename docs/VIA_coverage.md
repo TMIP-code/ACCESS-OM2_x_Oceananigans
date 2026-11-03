@@ -164,7 +164,7 @@ Reading:
   are exactly the ones at (or beyond) the explicit vertical CFL limit.
 
 PBS job (via `PARENT_MODEL=ACCESS-OM2-1 JOB_CHAIN=probeVIA bash scripts/driver.sh`):
-`183049014.gadi-pbs`, submitted 2026-11-03 22:40 — pending at the time of
-writing; its log lands in
+`183049014.gadi-pbs`, submitted 2026-11-03 22:40, finished with exit 0 in
+2 min 24 s using 5.7 GB (express, 12 CPUs); its log
 `logs/julia/ACCESS-OM2-1/1deg_jra55_iaf_omip2_cycle6/1968-1977/probe/VIA_183049014.gadi-pbs.log`
-and should reproduce the table above verbatim.
+reproduces the table above verbatim.
