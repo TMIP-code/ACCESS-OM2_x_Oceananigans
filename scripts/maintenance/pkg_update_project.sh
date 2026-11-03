@@ -16,7 +16,8 @@ PARENT_MODEL=ACCESS-OM2-1 bash scripts/env_defaults.sh
 # env JULIA_PKG_PRECOMPILE_AUTO=0 julia --project -e 'using Pkg; Pkg.add(url="https://github.com/briochemc/Oceananigans.jl.git", rev="bp/offline_ACCESS-OM2_v3"); Pkg.update()'
 # env JULIA_PKG_PRECOMPILE_AUTO=0 julia --project -e 'using Pkg; Pkg.add("ConservativeRegridding"); Pkg.update()'
 # env JULIA_PKG_PRECOMPILE_AUTO=0 julia --project -e 'using Pkg; Pkg.add("MUMPS"); Pkg.add(url="https://github.com/SciML/PureUMFPACK.jl.git"); Pkg.update()'
-env JULIA_PKG_PRECOMPILE_AUTO=0 julia --project -e 'using Pkg; Pkg.update()'
+# env JULIA_PKG_PRECOMPILE_AUTO=0 julia --project -e 'using Pkg; Pkg.update()'
+env JULIA_PKG_PRECOMPILE_AUTO=0 julia --project -e 'using Pkg; Pkg.add(url="https://github.com/briochemc/Oceananigans.jl.git", rev="bp/offline_ACCESS-OM2_v4"); Pkg.update()'
 
 # 2. Submit the CPU precompile job
 CPU_JOB_ID=$(qsub scripts/maintenance/pkg_instantiate_project_CPU.sh)
