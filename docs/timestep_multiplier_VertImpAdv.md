@@ -263,8 +263,13 @@ standalone (Phase 2), and it crashed in the earlier NK campaign.
 
 | Chain | M | VIA | TMbuild | NK | Status | NK wall | Φ! calls | Final ‖G‖_∞ | mean age (yr) |
 |---|---|---|---|---|---|---|---|---|---|
-| baseline | 4 | no  | 183016505 | 183016506 | queued | — | — | — | — |
-| VIA      | 6 | yes | 183016507 (explicit) | 183016508 | queued | — | — | — | — |
+| baseline | 4 | no  | 183048627 | 183048629 | queued | — | — | — | — |
+| VIA      | 6 | yes | 183048630 (explicit) | 183048632 | queued | — | — | — | — |
+
+First attempt (183016505/506 and 183016507/508) died in TMbuild on
+another 0.117 API change (`_update_zstar_scaling!` kernel replaced by
+`update_zstar_scaling!(grid, η)`), fixed in commit `47618b8`; the NK jobs
+were cancelled by `afterok`.
 
 Ideal NK speedup VIA/baseline = 6/4 = 1.5× if Φ! count is unchanged.
 
@@ -293,3 +298,7 @@ Ideal NK speedup VIA/baseline = 6/4 = 1.5× if Φ! count is unchanged.
 - 2026-11-03 — Phase 1 resubmits both pass (182993498 / 182993507);
   Phase 2 M=6 submitted (182996809 / 182996810): explicit ✗ (1e28 yr),
   VIA ✓ (1.70 yr). M=12 submitted (183007641 explicit / 183007645 VIA).
+- 2026-11-03 — M=12: both ✗ identically (AB2/horizontal wall). Phase 3
+  submitted (183016505-508); TMbuild ✗ on `_update_zstar_scaling!`
+  (0.117 API). Fixed (`47618b8`), resubmitted: baseline 183048627 →
+  183048629, VIA 183048630 → 183048632.
