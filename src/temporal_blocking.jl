@@ -26,7 +26,9 @@ function compute_tracer_tendencies_in_halo!(model, kp)
     # Direct call bypasses complete_communication_and_compute_tracer_buffer!,
     # which on distributed models syncs MPI halos AND recomputes the buffer
     # region with standard :xyz KPs — overwriting extended-KP work.
-    compute_hydrostatic_tracer_tendencies!(model, kp; active_cells_map = nothing)
+    # Oceananigans ≥ 0.117: no `active_cells_map` keyword; a KernelParameters
+    # workspec never auto-loads the grid's map (only Val(:xyz)/Val(:xy) do).
+    compute_hydrostatic_tracer_tendencies!(model, kp)
     compute_tracer_flux_bcs!(model)
     return nothing
 end

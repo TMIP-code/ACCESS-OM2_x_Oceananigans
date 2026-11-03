@@ -202,7 +202,10 @@ N′ = Nx′ * Ny′ * Nz′
 flush(stdout); flush(stderr)
 
 kernel_parameters = KernelParameters(1:Nx′, 1:Ny′, 1:Nz′)
-active_cells_map = get_active_cells_map(grid, Val(:interior))
+# Oceananigans ≥ 0.117: whole-interior map is Val(:xyz); launch! takes the map as
+# the workspec (no `active_cells_map` keyword). See matrix_setup.jl.
+active_cells_map = get_active_cells_map(grid, Val(:xyz))
+tendency_workspec = isnothing(active_cells_map) ? kernel_parameters : active_cells_map
 
 function mytendency!(GADcvec::Vector{T}, ADcvec::Vector{T}, clock) where {T}
     ADc3D = zeros(T, Nx′, Ny′, Nz′)
@@ -235,10 +238,9 @@ function mytendency!(GADcvec::Vector{T}, ADcvec::Vector{T}, clock) where {T}
     )
 
     launch!(
-        arch, grid, kernel_parameters,
+        arch, grid, tendency_workspec,
         compute_hydrostatic_free_surface_GADc!,
-        GADc, grid, args;
-        active_cells_map,
+        GADc, grid, args,
     )
 
     GADcvec .= view(Array(interior(GADc)), idx)
@@ -298,10 +300,9 @@ function mytendency_preallocated!(GADcvec::Vector{DualType}, ADcvec::Vector{Dual
     )
 
     launch!(
-        CPU(), grid, kernel_parameters,
+        CPU(), grid, tendency_workspec,
         compute_hydrostatic_free_surface_GADc!,
-        Gc_dual, grid, args;
-        active_cells_map,
+        Gc_dual, grid, args,
     )
 
     GADcvec .= view(interior(Gc_dual), idx)

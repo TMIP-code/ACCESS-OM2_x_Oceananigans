@@ -347,7 +347,10 @@ N′ = Nx′ * Ny′ * Nz′
 flush(stdout); flush(stderr)
 
 kernel_parameters = KernelParameters(1:Nx′, 1:Ny′, 1:Nz′)
-active_cells_map = get_active_cells_map(grid, Val(:interior))
+# Oceananigans ≥ 0.117: whole-interior map is Val(:xyz); launch! takes the map as
+# the workspec (no `active_cells_map` keyword). See matrix_setup.jl.
+active_cells_map = get_active_cells_map(grid, Val(:xyz))
+tendency_workspec = isnothing(active_cells_map) ? kernel_parameters : active_cells_map
 
 function mytendency!(GADcvec, ADcvec, ADc_field, GADc_field)
     interior(ADc_field) .= 0
@@ -386,10 +389,9 @@ function mytendency!(GADcvec, ADcvec, ADc_field, GADc_field)
     )
 
     launch!(
-        CPU(), grid, kernel_parameters,
+        CPU(), grid, tendency_workspec,
         compute_hydrostatic_free_surface_GADc!,
-        GADc_field, grid, args;
-        active_cells_map,
+        GADc_field, grid, args,
     )
 
     GADcvec .= view(interior(GADc_field), idx)

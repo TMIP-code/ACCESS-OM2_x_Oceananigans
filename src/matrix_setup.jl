@@ -373,7 +373,13 @@ N′ = Nx′ * Ny′ * Nz′
 flush(stdout); flush(stderr)
 
 kernel_parameters = KernelParameters(1:Nx′, 1:Ny′, 1:Nz′)
-active_cells_map = get_active_cells_map(grid, Val(:interior))
+# Oceananigans ≥ 0.117: the whole-interior active map is `Val(:xyz)` (was
+# `Val(:interior)`), and `launch!` takes the map *as the workspec* instead of an
+# `active_cells_map` keyword. `nothing` (ACTIVE_CELLS_MAP=no) falls back to the
+# full-interior KernelParameters.
+active_cells_map = get_active_cells_map(grid, Val(:xyz))
+tendency_workspec = isnothing(active_cells_map) ? kernel_parameters : active_cells_map
+@info "Tendency launch workspec: $(isnothing(active_cells_map) ? "KernelParameters (no active cells map)" : "active cells map ($(length(active_cells_map)) cells)")"
 
 function mytendency!(GADcvec, ADcvec, ADc_field, GADc_field)
     # Fill the field's interior directly from the vector
@@ -413,10 +419,9 @@ function mytendency!(GADcvec, ADcvec, ADc_field, GADc_field)
     )
 
     launch!(
-        CPU(), grid, kernel_parameters,
+        CPU(), grid, tendency_workspec,
         compute_hydrostatic_free_surface_GADc!,
-        GADc_field, grid, args;
-        active_cells_map,
+        GADc_field, grid, args,
     )
 
     # Fill output vector with interior wet values
