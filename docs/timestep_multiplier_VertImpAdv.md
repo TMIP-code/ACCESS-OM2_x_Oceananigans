@@ -35,7 +35,22 @@ the exact JVP in NK stays exact.
 Oceananigans 0.107 → 0.117 fallout fixed on this branch so far:
 `JLD2Writer(overwrite_existing=…)` → `overwrite_files` (`129b744`);
 `_update_zstar_scaling!` kernel → `update_zstar_scaling!(grid, η)`
-(`47618b8`). Expect more on paths not yet exercised (NK, plotting).
+(`47618b8`); active cells map is `get_active_cells_map(grid, Val(:xyz))`
+(`Val(:interior)` now silently returns `nothing`) and is passed to
+`launch!` as the workspec, no `active_cells_map` keyword (`a84db2b`).
+Expect more on paths not yet exercised (NK, plotting). Also: `size(grid)`
+on the tripolar grid is now `(360, 300, 50)` — the "Ny = 301 includes the
+fold" note in the project memory no longer holds on 0.117.
+
+Coverage diagnostic: `JOB_CHAIN=probeVIA` (CPU, ~2 min at OM2-1) reports
+the fraction of wet faces / columns with `α > cfl` per `M` and per month,
+with maps — see [VIA_coverage.md](VIA_coverage.md). OM2-1 numbers: nothing
+is implicit up to M=3; M=4 touches 0.0001 % of wet faces, M=6 0.0008 %,
+M=12 0.009 % (0.26 % of columns in any month). `α_max` at M=6 is 0.97,
+right at the explicit vertical limit — consistent with AB2-M=6 failing
+explicitly. Hot spots: the thinnest surface face (k=50) at high latitudes
+and the Somali upwelling column (331–332, 160–165, k≈42), i.e. the
+blow-up column above.
 
 > [!WARNING]
 > **Never build a transport matrix with `VERT_IMPLICIT_ADV=yes`.** The TM is
@@ -91,8 +106,11 @@ Julia log for `VERT_IMPLICIT_ADV = yes` and
 
 | Chain | `M` | TMbuild | NK | Status | NK wall | Φ! calls | mean age (yr) |
 |---|---|---|---|---|---|---|---|
-| baseline explicit | 4 | 183048627 | 183048629 | running / held | — | — | — |
-| VIA | 6 | 183048630 (explicit) | 183048632 | queued / held | — | — | — |
+| baseline explicit | 4 | 183049235 | 183049237 | queued / held | — | — | — |
+| VIA | 6 | 183049238 (explicit) | 183049239 | queued / held | — | — | — |
+
+(Two earlier attempts, 183016505-508 and 183048627-632, died in TMbuild on
+the zstar and active-cells-map API changes above.)
 
 Ideal NK speedup = 6/4 = 1.5× if the Φ! count is unchanged. No explicit
 M=6 NK control (its forward map already fails standalone).
@@ -101,9 +119,9 @@ M=6 NK control (its forward map already fails standalone).
 
 1. Phase 3 results above (NK wall, Φ! count, mean age vs baseline); then
    `run1yrNK-plotNK` on the VIA solution.
-2. Coverage diagnostic `probeVIA` (fraction of wet faces / per-column
-   counts with `α > cfl` across the `M` ladder, per month) — in progress,
-   see `docs/VIA_coverage.md` when it lands.
+2. ~~Coverage diagnostic `probeVIA`~~ — done (job 183049014), see
+   [VIA_coverage.md](VIA_coverage.md). Run it for OM2-025 / OM2-01 before
+   their ladders.
 3. OM2-025: repeat the standalone ladder (M ∈ {12, 18, 36}, SRK3 and
    AB2) — the fold cell (1288, 1047, ~35) wall.
 4. OM2-01 (`PARTITION=1x2`): AB2 M ∈ {2, 3, 6, 9, …}; goal is to lift the
@@ -116,5 +134,6 @@ M=6 NK control (its forward map already fails standalone).
   artifact (MKL) fetched on the login node via `Pkg.Artifacts`
   (`ensure_artifact_installed`) — compute nodes have no internet.
 - 2026-11-03 — Flag wired (`ad96bff`). Phase 1/2 standalone done (table
-  above). Phase 3 first attempt failed in TMbuild on the zstar API
-  rename; resubmitted after `47618b8`.
+  above). Phase 3 attempts 1–2 failed in TMbuild on the zstar and
+  active-cells-map API changes; resubmitted after `a84db2b`. `probeVIA`
+  added and run (183049014).
