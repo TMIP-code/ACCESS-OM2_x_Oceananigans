@@ -263,8 +263,8 @@ standalone (Phase 2), and it crashed in the earlier NK campaign.
 
 | Chain | M | VIA | TMbuild | NK | Status | NK wall | Φ! calls | Final ‖G‖_∞ | mean age (yr) |
 |---|---|---|---|---|---|---|---|---|---|
-| baseline | 4 | no  | pending | pending | — | — | — | — | — |
-| VIA      | 6 | yes | pending | pending | — | — | — | — | — |
+| baseline | 4 | no  | 183016505 | 183016506 | queued | — | — | — | — |
+| VIA      | 6 | yes | 183016507 (explicit) | 183016508 | queued | — | — | — | — |
 
 Ideal NK speedup VIA/baseline = 6/4 = 1.5× if Φ! count is unchanged.
 
