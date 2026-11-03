@@ -169,10 +169,48 @@ stalled in NK and SRK2 went to signed garbage standalone).
 
 | `M` | Δt | `VERT_IMPLICIT_ADV` | Status | Sim wall (s) | Max age (yr) | Job ID |
 |---|---|---|---|---|---|---|
-| 6  | 9 h  | no  | queued | — | — | 182996809 |
-| 6  | 9 h  | yes | queued | — | — | 182996810 |
-| 12 | 18 h | no  | — | — | — | — |
-| 12 | 18 h | yes | — | — | — | — |
+| 6  | 9 h  | no  | ✗ **unstable** (exit 0!) | 65.4 | 7.1e+28 | 182996809 |
+| 6  | 9 h  | yes | ✅ stable | 69.1 | 1.701 | 182996810 |
+| 12 | 18 h | no  | queued | — | — | 183007641 |
+| 12 | 18 h | yes | queued | — | — | 183007645 |
+
+**M=6 verdict — the criterion is met.** Explicit AB2 at Δt = 9 h blows up
+and VIA at the same Δt does not:
+
+| t (yr) | explicit max(age) @ (i,j,k) | VIA max(age) @ (i,j,k) |
+|---|---|---|
+| 0.417 | 0.70 @ (330, 158, 44) | 0.70 @ (330, 158, 44) |
+| 0.500 | 1.7 @ (331, 160, 40) | 1.1 @ (331, 163, 44) |
+| 0.583 | **4.6e+12** @ (331, 160, 42) | 0.99 @ (305, 299, 25) |
+| 0.667 | 2.3e+24 @ (332, 165, 39) | 3.6 @ (330, 153, 40) |
+| 0.750 | 1.5e+32 @ (332, 164, 40) | 1.3 @ (305, 299, 25) |
+| 1.000 | 7.1e+28 @ (332, 171, 41) | 1.7 @ (305, 299, 25) |
+
+- The explicit blow-up starts between t = 0.50 and 0.58 yr in the
+  (331, 160, 40) column — the same cell/season as the transient 2.4-yr
+  overshoot seen at M=4 (Phase 1) and the NK-M=6 crash cell (331, 160, 39)
+  in [timestep_multiplier_NK.md](timestep_multiplier_NK.md#failure-modes).
+  Final state: `max = 7.1e28 yr`, `mean_wet = −5.5e23 yr`,
+  37,346 negative cells. The velocity-side cause is a vertical-CFL hot
+  spot in the tropical Pacific thermocline (k ≈ 40), not horizontal CFL.
+- VIA at M=6 ends at `max = 1.7005 yr`, `mean_wet = 0.7301 yr`,
+  RMS 0.98292 yr, 40 negative cells — vs 1.6911 / 0.7097 / 0.98147 at
+  M=4. The 3.6-yr transient at (330, 153, 40) (t = 0.667 yr) is the
+  capped column breathing but recovering; the raw max is back at the
+  usual (305, 299, 25) by the next snapshot.
+- Cost: VIA sim wall 69.1 s vs explicit 65.4 s (+6 %), with ~69 s of
+  that being output I/O at this resolution — i.e. the extra tridiagonal
+  coefficient is essentially free. (The M=4 pair was 64.9 / 65.3 s.)
+
+> [!WARNING]
+> **`validate_age_field` let the explicit M=6 run exit 0** with
+> `max(age) = 7.1e28 yr`: it only *warns* ("Max age exceeds 1.1× elapsed
+> time") and hard-fails on NaN/Inf. Same gap already noted for the
+> OM2-025 AB2-M=4 and OM2-1 SRK2-M=12 runs in
+> [timestep_multiplier.md](timestep_multiplier.md). Project policy is to
+> error on > 10,000 yr / non-finite — to be fixed in
+> `src/shared_utils/simulation.jl` (separate commit; don't read exit 0
+> as "stable" in these tables without the max-age column).
 
 ### Phase 3 — NK pipeline
 
@@ -200,3 +238,6 @@ TBD.
   (commit `129b744`) and resubmitted: 182993498 (explicit) / 182993507
   (VIA). Expect further 0.107→0.117 API fallout further down the scripts
   (NK, plotting) — fix as encountered.
+- 2026-11-03 — Phase 1 resubmits both pass (182993498 / 182993507);
+  Phase 2 M=6 submitted (182996809 / 182996810): explicit ✗ (1e28 yr),
+  VIA ✓ (1.70 yr). M=12 submitted (183007641 explicit / 183007645 VIA).
