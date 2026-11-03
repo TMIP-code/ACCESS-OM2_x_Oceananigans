@@ -296,6 +296,19 @@ linear_forcing = (; ADc = linear_dynamics)
 
 ADc0 = CenterField(grid)
 
+# The transport matrix is the traced Jacobian of the *explicit* tendency. With
+# VERT_IMPLICIT_ADV=yes the explicit tendency only carries the CFL-capped wᵉ (the
+# wⁱ remainder lives in the implicit tridiagonal step), so tracing it would give
+# the wrong operator. Build the TM explicitly and let NK reuse it as the
+# preconditioner (env_defaults.sh strips the _VIA tag into TM_MODEL_CONFIG).
+lowercase(get(ENV, "VERT_IMPLICIT_ADV", "no")) == "no" || error(
+    "VERT_IMPLICIT_ADV=yes is not supported for transport-matrix builds: the " *
+        "traced Jacobian of the explicit tendency would omit the implicit vertical " *
+        "advection. Build the matrix with VERT_IMPLICIT_ADV=no (same other settings) " *
+        "and run NK with VERT_IMPLICIT_ADV=yes — TM_MODEL_CONFIG then points at the " *
+        "explicit TM automatically. See docs/timestep_multiplier_VertImpAdv.md."
+)
+
 if GM_REDI
     tracers = (; ADc = ADc0, T = T_constant, S = S_constant)
     tracer_advection = (; ADc = advection_from_scheme(ADVECTION_SCHEME), T = nothing, S = nothing)

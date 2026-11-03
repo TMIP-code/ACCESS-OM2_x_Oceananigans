@@ -7,6 +7,7 @@
 using TOML
 using Oceananigans.Grids: znodes, Center
 using Oceananigans.Architectures: on_architecture, CPU
+using Oceananigans.Advection: ExplicitTimeDiscretization, AdaptiveVerticallyImplicitDiscretization
 
 """
     require_env(var; help="")
@@ -197,13 +198,43 @@ function _divisors(n::Integer)
     return sort!(ds)
 end
 
-"""Convert ADVECTION_SCHEME string to Oceananigans advection object."""
-function advection_from_scheme(s::AbstractString)
-    return s == "centered2" ? Centered(order = 2) :
-        s == "weno3" ? WENO(order = 3) :
-        s == "weno5" ? WENO(order = 5) :
-        s == "upwind1" ? UpwindBiased(order = 1) :
-        s == "upwind3" ? UpwindBiased(order = 3) :
+"""
+    vertical_time_discretization_from_env() -> AbstractTimeDiscretization
+
+Read `VERT_IMPLICIT_ADV` (yes | no) and `VIA_CFL` (explicit vertical-CFL cap,
+default 0.5) and return the time discretization to hand to the tracer advection
+scheme: `ExplicitTimeDiscretization()` (the historical behaviour) or
+`AdaptiveVerticallyImplicitDiscretization(; cfl)` — the Shchepetkin (2015) /
+CROCO adaptive split where, wherever the local vertical Courant number
+`|w| Δt / Δz` exceeds `cfl`, the excess vertical velocity is advected with
+first-order upwind inside the existing vertically implicit tridiagonal solve.
+See docs/timestep_multiplier_VertImpAdv.md.
+"""
+function vertical_time_discretization_from_env()
+    s = lowercase(require_env("VERT_IMPLICIT_ADV"))
+    s ∈ ("yes", "no") || error("VERT_IMPLICIT_ADV must be yes or no (got: $s)")
+    s == "no" && return ExplicitTimeDiscretization()
+    cfl_str = require_env("VIA_CFL")
+    cfl = tryparse(Float64, cfl_str)
+    (cfl !== nothing && cfl > 0) || error("VIA_CFL must be a positive number (got: \"$cfl_str\")")
+    return AdaptiveVerticallyImplicitDiscretization(; cfl)
+end
+
+"""
+    advection_from_scheme(s; time_discretization = ExplicitTimeDiscretization())
+
+Convert the `ADVECTION_SCHEME` string to an Oceananigans advection scheme. Pass
+`time_discretization = vertical_time_discretization_from_env()` to honour
+`VERT_IMPLICIT_ADV`; the default keeps the scheme fully explicit (what the
+transport-matrix builds must use).
+"""
+function advection_from_scheme(s::AbstractString; time_discretization = ExplicitTimeDiscretization())
+    td = time_discretization
+    return s == "centered2" ? Centered(order = 2, time_discretization = td) :
+        s == "weno3" ? WENO(order = 3, time_discretization = td) :
+        s == "weno5" ? WENO(order = 5, time_discretization = td) :
+        s == "upwind1" ? UpwindBiased(order = 1, time_discretization = td) :
+        s == "upwind3" ? UpwindBiased(order = 3, time_discretization = td) :
         error("Unknown ADVECTION_SCHEME: $s")
 end
 

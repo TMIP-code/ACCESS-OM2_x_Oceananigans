@@ -274,6 +274,15 @@ linear_forcing = (; ADc = linear_dynamics)
 
 ADc0 = CenterField(grid)
 
+# Same guard as matrix_setup.jl: the snapshot matrices are traced Jacobians of
+# the explicit tendency, which with VERT_IMPLICIT_ADV=yes would omit the implicit
+# vertical advection. See docs/timestep_multiplier_VertImpAdv.md.
+lowercase(get(ENV, "VERT_IMPLICIT_ADV", "no")) == "no" || error(
+    "VERT_IMPLICIT_ADV=yes is not supported for transport-matrix builds (the traced " *
+        "Jacobian would omit the implicit vertical advection). Build with " *
+        "VERT_IMPLICIT_ADV=no and run NK with VERT_IMPLICIT_ADV=yes instead."
+)
+
 if GM_REDI
     tracers = (; ADc = ADc0, T = T_constant, S = S_constant)
     tracer_advection = (; ADc = advection_from_scheme(ADVECTION_SCHEME), T = nothing, S = nothing)

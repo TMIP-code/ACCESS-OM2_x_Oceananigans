@@ -1,0 +1,156 @@
+# Timestep multiplier with adaptive vertically implicit advection (`VERT_IMPLICIT_ADV`)
+
+Branch: `vertically_implicit_advection_test`. Oceananigans dependency:
+fork `briochemc/Oceananigans.jl` rev `bp/offline_ACCESS-OM2_v4` (0.117.0,
+commit `039533c` on this branch updated the Manifest).
+
+Companion docs: [timestep_multiplier.md](timestep_multiplier.md) (1-year
+stability sweep, explicit schemes) and
+[timestep_multiplier_NK.md](timestep_multiplier_NK.md) (NK pipeline at
+larger `M`).
+
+## Why
+
+The explicit stability walls found in the companion docs are set by the
+**vertical** Courant number at a handful of cells (the tripolar-fold /
+equatorial-jet hot spots), not by the global horizontal CFL. Every
+integrator on every resolution hits a wall one divisor step above its
+best `M`:
+
+| Model | Best stable (`run1yr`) | Best stable (NK) | Wall |
+|---|---|---|---|
+| OM2-1   | AB2-M=4 (6 h), SRK3-M=12 (18 h) | AB2-M=4 | AB2-M=6 crashes in Φ |
+| OM2-025 | SRK3-M=12 (6 h) | SRK3-M=9 (4.5 h) | SRK3-M=18, fold cell (1288, 1047, ~35) |
+| OM2-01  | AB2-M=2 (13.3 min) | untested | AB2-M=3 NaN at iter 1600 |
+
+Oceananigans 0.117 (via the v4 fork) adds the Shchepetkin (2015) / CROCO
+**adaptive vertically implicit** advection,
+`AdaptiveVerticallyImplicitDiscretization(; cfl = 0.5)`. Per cell and per
+step it splits `w = wᵉ + wⁱ` with `wᵉ = w / max(1, α / cfl)` where
+`α = |w| Δt / Δz`:
+
+- where `α ≤ cfl` the step is unchanged (fully explicit, same scheme);
+- where `α > cfl` only the CFL-capped `wᵉ` goes through the explicit
+  scheme and the remainder `wⁱ` is advected by first-order upwind
+  **inside the tridiagonal solve we already run** for the implicit
+  vertical diffusivity (`VerticallyImplicitTimeDiscretization` κV).
+
+Horizontal advection stays fully explicit. The hope is that this removes
+exactly the vertical-CFL hot spots that cap `M`, so a larger `M` becomes
+stable at essentially the per-step cost of the explicit scheme (one extra
+tridiagonal coefficient per cell; the solve itself is already there).
+
+Implementation notes (from reading the fork's
+`src/Advection/adaptive_implicit_vertical_advection.jl` and
+`implicit_vertical_advection.jl`):
+
+- The scheme carries a `Ref` Δt that `update_state!` refreshes every step
+  from `clock.last_Δt` (`update_adaptive_timesteps!` in
+  `update_hydrostatic_free_surface_model_state.jl`), so the explicit
+  scaling and the implicit coefficients always see the current Δt. The
+  clock starts with `last_Δt = Inf`, so the very first step is fully
+  implicit vertically (safe), then settles.
+- The implicit coefficients are linear in the tracer and depend only on
+  `w`, Δt and Δz. The exact linear JVP used by NK (`JVP_METHOD=exact`,
+  `source_rate` toggled to 0) therefore remains exact.
+- `needs_implicit_solver(advection) = true` makes the model build the
+  implicit solver even if `IMPLICIT_KAPPAV=no`.
+
+## Wiring
+
+| Where | What |
+|---|---|
+| [scripts/env_defaults.sh](../scripts/env_defaults.sh) | `VERT_IMPLICIT_ADV=${VERT_IMPLICIT_ADV:-no}` (yes/no), `VIA_CFL=${VIA_CFL:-0.5}`. Appends `_VIA` (or `_VIAcfl<v>` with `.`→`p` for non-default cfl) to `MODEL_CONFIG` right after the `_mkappaV`/`_noKV` tags, before `_TB`/`_LB`/`_DTx`. Also strips the tag into `TM_MODEL_CONFIG` so NK reuses the explicit TM as preconditioner. |
+| [scripts/driver.sh](../scripts/driver.sh) | Passes `VERT_IMPLICIT_ADV` and `VIA_CFL` in `COMMON_VARS` to every PBS job; echoes them in the header. |
+| [src/shared_utils/config.jl](../src/shared_utils/config.jl) | `vertical_time_discretization_from_env()` returns `ExplicitTimeDiscretization()` or `AdaptiveVerticallyImplicitDiscretization(; cfl)`; `advection_from_scheme(s; time_discretization)` forwards it to `Centered`/`UpwindBiased`/`WENO`. |
+| [src/setup_model.jl](../src/setup_model.jl) | Builds the tracer advection with the env-selected discretization and logs it. |
+| [src/matrix_setup.jl](../src/matrix_setup.jl), [src/create_snapshot_matrices.jl](../src/create_snapshot_matrices.jl) | **Error** on `VERT_IMPLICIT_ADV=yes`: the TM is the traced Jacobian of the explicit tendency, which with the split would omit `wⁱ`. Build the TM with `VERT_IMPLICIT_ADV=no` and run NK with `yes`; `TM_MODEL_CONFIG` is derived automatically. |
+
+Output directory for a VIA run, e.g. OM2-1 defaults:
+
+```
+outputs/ACCESS-OM2-1/1deg_jra55_iaf_omip2_cycle6/1968-1977/standardrun/totaltransport_wparent_centered2_AB2_kH300_kVML1e-1_kVBG3e-5_mkappaV_VIA_DTx4/
+```
+
+(the explicit control is the same path without `_VIA`).
+
+Verifying the flag reached the job: the Julia log prints
+`- VERT_IMPLICIT_ADV = yes (VIA_CFL = 0.5)` and
+`Tracer advection time discretization: AdaptiveVerticallyImplicitDiscretization(cfl=0.5)`
+in the run-configuration block, and the `tracer_advection` `@show` names the
+`TD` type parameter.
+
+## Plan
+
+All on OM2-1 for now (single GPU, cheap). OM2-01 is the ultimate target
+(currently capped at `M=1` in production — see
+[timestep_multiplier.md § OM2-01](timestep_multiplier.md#om2-01-δt_base--400-s)),
+and a large enough `M` there might even allow centered advection again,
+but that is for later.
+
+1. **Smoke test at the production `M`** — `run1yr` with and without the
+   flag at the OM2-1 defaults (`TIMESTEP_MULT=4`, AB2, centered2,
+   totaltransport, wparent, mkappaV). Both must complete with sane
+   `max(age)`; the VIA run should agree closely with the explicit one
+   (where `α ≤ 0.5` everywhere the schemes are identical).
+2. **Next divisor up** — `TIMESTEP_MULT=6` (Δt = 9 h) for both. Expect the
+   explicit AB2 run to blow up (as in the NK doc) and the VIA run to
+   survive. Then `M=12` (18 h) if 6 passes.
+3. **NK pipeline** — TMbuild/TMsolve with `VERT_IMPLICIT_ADV=no` at the
+   chosen `M`, then NK + run1yrNK with `yes`, compare Φ! count and NK wall
+   against the explicit AB2-M=4 / SRK3-M=12 baselines in
+   [timestep_multiplier_NK.md](timestep_multiplier_NK.md).
+4. **OM2-01** — repeat step 2's ladder (M ∈ {2, 3, 6, 9, 18, …}) with
+   `PARTITION=1x2`.
+
+Submission pattern (driver, one invocation per flag value):
+
+```bash
+for VIA in no yes; do
+  PARENT_MODEL=ACCESS-OM2-1 VERT_IMPLICIT_ADV=$VIA \
+    JOB_CHAIN=run1yr bash scripts/driver.sh
+done
+# next rung: add TIMESTEP_MULT=6 (then 12)
+```
+
+## Results
+
+### Phase 1 — OM2-1 `run1yr`, production `M=4` (Δt = 6 h), AB2, centered2
+
+Pass = exit 0, finite `max(age)` of order a few years at t = 1 yr (see
+`validate_age_field` line in the Julia log). Sim wall is the Julia-internal
+`Simulation is stopping after running for …` value (includes ~69 s of
+output I/O at this resolution, see the companion doc).
+
+| `VERT_IMPLICIT_ADV` | Status | Sim wall (s) | Max age (yr) | Mean age (yr) | Job ID |
+|---|---|---|---|---|---|
+| no  | pending | — | — | — | — |
+| yes | pending | — | — | — | — |
+
+Reference (explicit, from timestep_multiplier.md, older MODEL_CONFIG):
+AB2-M=4 → 78.1 s, max 1.855 yr, mean 0.977 yr (job 168060703).
+
+### Phase 2 — OM2-1 `run1yr`, `M=6` (9 h) and `M=12` (18 h)
+
+| `M` | Δt | `VERT_IMPLICIT_ADV` | Status | Sim wall (s) | Max age (yr) | Job ID |
+|---|---|---|---|---|---|---|
+| 6  | 9 h  | no  | — | — | — | — |
+| 6  | 9 h  | yes | — | — | — | — |
+| 12 | 18 h | no  | — | — | — | — |
+| 12 | 18 h | yes | — | — | — | — |
+
+### Phase 3 — NK pipeline
+
+TBD.
+
+## Log
+
+- 2026-11-03 — Manifest updated to the v4 fork (0.117.0). The CPU/GPU
+  precompile jobs from `pkg_update_project.sh` (182983427 / 182984378)
+  exited 0 but left 19 direct deps unprecompiled: `MKL_jll` needs the
+  **lazy** `oneTBB` artifact, which `Pkg.update`/`Pkg.instantiate` skip by
+  design and which compute nodes cannot fetch (no internet). Installed it
+  on the login node with `Pkg.Artifacts.ensure_artifact_installed` and
+  resubmitted the precompile pair (182986882 CPU → 182986883 GPU).
+  `oneTBB_jll` was already in the main-branch Manifest, so this was latent,
+  not new to v4. Phase 1 jobs are chained `afterok` on 182986883.

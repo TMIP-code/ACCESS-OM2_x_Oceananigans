@@ -89,6 +89,13 @@ case "$TM_ADVECTION_SCHEME" in ""|centered2|weno3|weno5|upwind1|upwind3) ;; *) e
 GM_REDI=${GM_REDI:-no}                                  # no | diff | adv | redi (legacy: yes = diff); redi = Redi-only (κ_skew=0), pair with totaltransport
 MONTHLY_KAPPAV=${MONTHLY_KAPPAV:-yes}                   # yes | no — derive 3D κV on the fly from 2D monthly MLD (tags MODEL_CONFIG with _mkappaV); default yes
 IMPLICIT_KAPPAV=${IMPLICIT_KAPPAV:-yes}                 # yes | no — when "no", drop implicit vertical-diffusion closure (Probe B); tags MODEL_CONFIG with _noKV
+VERT_IMPLICIT_ADV=${VERT_IMPLICIT_ADV:-no}              # yes | no — adaptive vertically implicit tracer advection (Shchepetkin 2015 / CROCO): vertical CFL above VIA_CFL goes to the implicit tridiagonal solve; tags MODEL_CONFIG with _VIA (see docs/timestep_multiplier_VertImpAdv.md)
+VIA_CFL=${VIA_CFL:-0.5}                                 # explicit vertical-CFL cap of the adaptive split (only read when VERT_IMPLICIT_ADV=yes); non-default values tag _VIAcfl<value>
+case "$VERT_IMPLICIT_ADV" in yes|no) ;; *) echo "ERROR: VERT_IMPLICIT_ADV must be yes or no (got: $VERT_IMPLICIT_ADV)" >&2; exit 1 ;; esac
+case "$VIA_CFL" in
+    [0-9]*.[0-9]*|[0-9]*) ;;
+    *) echo "ERROR: VIA_CFL must be a positive number (got: $VIA_CFL)" >&2; exit 1 ;;
+esac
 TBLOCKING=${TBLOCKING:-no}                              # no | integer K ≥ 2 (temporal blocking: K sub-steps per MPI exchange)
 GRID_HX=${GRID_HX:-7}                                   # grid halo in x (≥ K+1 when TBLOCKING=K)
 GRID_HY=${GRID_HY:-7}                                   # grid halo in y (≥ K+1 when TBLOCKING=K)
@@ -164,6 +171,17 @@ case "$IMPLICIT_KAPPAV" in
     no)  MODEL_CONFIG="${MODEL_CONFIG}_noKV" ;;
     *) echo "ERROR: IMPLICIT_KAPPAV must be yes or no (got: $IMPLICIT_KAPPAV)" >&2; exit 1 ;;
 esac
+# Adaptive vertically implicit advection tag: _VIA at the default cfl=0.5,
+# _VIAcfl<value> otherwise ('.' → 'p' so paths stay dot-free).
+VIA_TAG=""
+if [ "$VERT_IMPLICIT_ADV" = "yes" ]; then
+    if [ "$VIA_CFL" = "0.5" ]; then
+        VIA_TAG="_VIA"
+    else
+        VIA_TAG="_VIAcfl${VIA_CFL//./p}"
+    fi
+    MODEL_CONFIG="${MODEL_CONFIG}${VIA_TAG}"
+fi
 if [ "$TBLOCKING" != "no" ]; then
     MODEL_CONFIG="${MODEL_CONFIG}_TB${TBLOCKING}"
 fi
@@ -182,10 +200,22 @@ fi
 # at any M), but this derivation preserves the run's DTx/diffusivity tags, so the
 # matching centered2 TM must exist at the same tag (build it, or set
 # TM_MODEL_CONFIG explicitly to reuse a different-M centered2 TM).
-if [ -z "$TM_MODEL_CONFIG" ] && [ -n "$TM_ADVECTION_SCHEME" ] && [ "$TM_ADVECTION_SCHEME" != "$ADVECTION_SCHEME" ]; then
-    TM_MODEL_CONFIG="${MODEL_CONFIG/_${ADVECTION_SCHEME}_/_${TM_ADVECTION_SCHEME}_}"
+#
+# The transport matrix is never built with the adaptive vertically implicit
+# advection (the traced Jacobian of the explicit tendency would miss the implicit
+# wⁱ part — matrix_setup.jl errors on VERT_IMPLICIT_ADV=yes), so a VIA run's
+# preconditioner TM is the explicit one: strip the _VIA tag from TM_MODEL_CONFIG.
+if [ -z "$TM_MODEL_CONFIG" ]; then
+    _tm_mc="$MODEL_CONFIG"
+    [ -n "$VIA_TAG" ] && _tm_mc="${_tm_mc/${VIA_TAG}/}"
+    if [ -n "$TM_ADVECTION_SCHEME" ] && [ "$TM_ADVECTION_SCHEME" != "$ADVECTION_SCHEME" ]; then
+        _tm_mc="${_tm_mc/_${ADVECTION_SCHEME}_/_${TM_ADVECTION_SCHEME}_}"
+    fi
+    [ "$_tm_mc" != "$MODEL_CONFIG" ] && TM_MODEL_CONFIG="$_tm_mc"
+    unset _tm_mc
 fi
 export PARENT_MODEL VELOCITY_SOURCE W_FORMULATION PRESCRIBED_W_SOURCE ADVECTION_SCHEME TIMESTEPPER TIMESTEP_MULT PLOT_TS TRACE_SOLVER_HISTORY MODEL_CONFIG
+export VERT_IMPLICIT_ADV VIA_CFL VIA_TAG
 # export AA_M NLSAA_BETA SMAA_SIGMA_MIN SMAA_STABILIZE SMAA_CHECK_OBJ SMAA_ORDERS
 export JVP_METHOD LINEAR_SOLVER LUMP_AND_SPRAY MATRIX_PROCESSING INITIAL_AGE TM_SOURCE TM_MODEL_CONFIG TM_ADVECTION_SCHEME SAVE_INTERMEDIATE_MATRICES
 export GM_REDI MONTHLY_KAPPAV IMPLICIT_KAPPAV TBLOCKING GRID_HX GRID_HY GRID_HZ LOAD_BALANCE ACTIVE_CELLS_MAP
@@ -220,6 +250,7 @@ echo "GM_REDI=$GM_REDI"
 echo "MONTHLY_KAPPAV=$MONTHLY_KAPPAV"
 echo "IMPLICIT_KAPPAV=$IMPLICIT_KAPPAV"
 echo "KAPPA_H=$KAPPA_H, KAPPA_V_ML=$KAPPA_V_ML, KAPPA_V_BG=$KAPPA_V_BG"
+echo "VERT_IMPLICIT_ADV=$VERT_IMPLICIT_ADV (VIA_CFL=$VIA_CFL, VIA_TAG='$VIA_TAG')"
 echo "TBLOCKING=$TBLOCKING"
 echo "GRID_HX=$GRID_HX, GRID_HY=$GRID_HY, GRID_HZ=$GRID_HZ"
 echo "LOAD_BALANCE=$LOAD_BALANCE"

@@ -115,6 +115,7 @@ model_config = require_env("MODEL_CONFIG")
 @info "- MONTHLY_KAPPAV    = $MONTHLY_KAPPAV"
 @info "- IMPLICIT_KAPPAV   = $IMPLICIT_KAPPAV"
 @info "- TRAF              = $TRAF"
+@info "- VERT_IMPLICIT_ADV = $(require_env("VERT_IMPLICIT_ADV")) (VIA_CFL = $(get(ENV, "VIA_CFL", "n/a")))"
 @info "- OMEGA             = $(require_env("OMEGA"))"
 @info "- Architecture      = $arch_str"
 
@@ -404,8 +405,14 @@ forcing = (
     age = age_dynamics,
 )
 
+# Vertical time discretization of the tracer advection: explicit (default) or
+# the adaptive vertically implicit split selected by VERT_IMPLICIT_ADV=yes.
+# The transport-matrix builds deliberately do NOT pass this (see matrix_setup.jl).
+advection_td = vertical_time_discretization_from_env()
+@info "Tracer advection time discretization: $(summary(advection_td))"
+
 if GM_REDI
-    age_advection = advection_from_scheme(ADVECTION_SCHEME)
+    age_advection = advection_from_scheme(ADVECTION_SCHEME; time_discretization = advection_td)
     tracer_advection = (; T = nothing, S = nothing, age = age_advection)
     @info "Tracer advection: T=nothing, S=nothing, age=$age_advection"
     tracers = (; T = CenterField(grid), S = CenterField(grid), age = CenterField(grid))
@@ -413,7 +420,7 @@ if GM_REDI
     buoyancy = SeawaterBuoyancy(equation_of_state = LinearEquationOfState())
     @info "Buoyancy: SeawaterBuoyancy with LinearEquationOfState"
 else
-    tracer_advection = advection_from_scheme(ADVECTION_SCHEME)
+    tracer_advection = advection_from_scheme(ADVECTION_SCHEME; time_discretization = advection_td)
     @info "Tracer advection scheme: $tracer_advection"
     tracers = (; age = CenterField(grid))
     @show tracers.age
