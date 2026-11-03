@@ -112,8 +112,8 @@ only written for M with at least one active face in some snapshot.
 
 `w_from_total_transport_monthly.jld2` (`VELOCITY_SOURCE=totaltransport`,
 `W_FORMULATION=wprescribed`, `PRESCRIBED_W_SOURCE=parent`), 360 × 300 × 50,
-2 638 170 wet faces, 69 813 wet columns. Login-node run of commit
-(see git log for `probe_VIA_coverage.jl`); PBS job: pending (see below).
+2 638 170 wet faces, 69 813 wet columns. Login-node run of commit `a6384c8`;
+PBS job `183049014.gadi-pbs` (same commit, see below).
 
 ```
    M         Δt    face% mean     face% max     col% mean      col% any   maxcnt     maxΣ      α_max
@@ -164,4 +164,7 @@ Reading:
   are exactly the ones at (or beyond) the explicit vertical CFL limit.
 
 PBS job (via `PARENT_MODEL=ACCESS-OM2-1 JOB_CHAIN=probeVIA bash scripts/driver.sh`):
-pending — job ID to be recorded once submitted.
+`183049014.gadi-pbs`, submitted 2026-11-03 22:40 — pending at the time of
+writing; its log lands in
+`logs/julia/ACCESS-OM2-1/1deg_jra55_iaf_omip2_cycle6/1968-1977/probe/VIA_183049014.gadi-pbs.log`
+and should reproduce the table above verbatim.
