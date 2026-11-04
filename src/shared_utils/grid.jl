@@ -12,7 +12,7 @@ using Oceananigans.DistributedComputations: insert_connected_topology
 using Oceananigans.OrthogonalSphericalShellGrids: receiving_rank
 using OffsetArrays: OffsetArray
 using Oceananigans.Grids: Grids, Bounded, Flat, MutableVerticalDiscretization, OrthogonalSphericalShellGrid, Periodic,
-    RectilinearGrid, RightFaceFolded, new_data, topology, validate_dimension_specification, generate_coordinate, on_architecture, znodes
+    RectilinearGrid, RightFaceFolded, FaceFolded, new_data, topology, validate_dimension_specification, generate_coordinate, on_architecture, znodes
 using Oceananigans.ImmersedBoundaries: ImmersedBoundaryGrid, mask_immersed_field!
 using Oceananigans.OrthogonalSphericalShellGrids: Tripolar, TripolarGrid, continue_south!, partition_tripolar_metric
 using Oceananigans.Architectures: CPU, GPU, architecture, child_architecture
@@ -383,8 +383,11 @@ function tripolargrid_from_supergrid(
         on_architecture(arch, map(FT, Azᶜᶠᵃ)),
         on_architecture(arch, map(FT, Azᶠᶠᵃ)),
         convert(FT, radius),
-        # TODO: this mapping to Tripolar should be replaced with a custom one
-        Tripolar(north_poles_latitude, first_pole_longitude, southernmost_latitude)
+        # TODO: this mapping to Tripolar should be replaced with a custom one.
+        # Oceananigans ≥ 0.117 derives the default north Zipper pivot from the mapping's
+        # fold-topology parameter (`FaceFolded` → FPivot); the 3-arg constructor defaults
+        # to `CenterFolded` → UPivot, which silently mis-folds every tracer halo.
+        Tripolar(north_poles_latitude, first_pole_longitude, southernmost_latitude, FaceFolded)
     )
 
     @warn "This grid uses a `Tripolar` mapping but it should have its own custom one I think."
@@ -444,7 +447,11 @@ function build_underlying_grid(gd, arch, FT = Float64)
         on_architecture(arch, map(FT, gd["Azᶜᶠᵃ"])),
         on_architecture(arch, map(FT, gd["Azᶠᶠᵃ"])),
         convert(FT, gd["radius"]),
-        Tripolar(gd["north_poles_latitude"], gd["first_pole_longitude"], gd["southernmost_latitude"], RightFaceFolded),
+        # Oceananigans ≥ 0.117: the mapping's fold parameter is the *side* type (`FaceFolded`),
+        # not the full `RightFaceFolded` topology — `default_pivot` compares against `FaceFolded`
+        # and anything else yields a UPivot (center-fold) zipper on this face-folded grid
+        # (found via test/test_TM_symmetry.jl: asymmetric Jacobian rows at j = Ny).
+        Tripolar(gd["north_poles_latitude"], gd["first_pole_longitude"], gd["southernmost_latitude"], FaceFolded),
     )
     @assert grid.z isa MutableVerticalDiscretization "Serial grid: expected MutableVerticalDiscretization, got $(typeof(grid.z))"
     return grid

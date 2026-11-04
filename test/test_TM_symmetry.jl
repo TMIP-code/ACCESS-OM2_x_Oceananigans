@@ -131,15 +131,39 @@ let ib = grid.immersed_boundary
             r★ = zf[k + 1] - Δr[k] * ε
             wet_old[i, j, k] = !(r★ < hb[i, j])
         end
-        # the 0.107 mask also excluded fully-dry columns and anything outside the domain,
-        # so compare only where the two differ
-        newly_wet = findall(wet3D .& .!wet_old)
-        newly_dry = findall(.!wet3D .& wet_old)
-        @info "Wet-mask vs 0.107 criterion (ε=$ε): new-wet $(length(newly_wet)), new-dry $(length(newly_dry)), old count $(count(wet_old)), new count $(count(wet3D))"
-        for c in newly_wet[1:min(end, 20)]
-            i, j, k = Tuple(c)
-            @info "    newly wet $(Tuple(c)): bottom_height=$(hb[i, j])  z_face_top=$(zf[k + 1])  z_face_bot=$(zf[k])  frac=$((zf[k + 1] - hb[i, j]) / Δr[k])"
+        # The grid was built with a 0.2 minimum open fraction, stored as Float32, so the strict
+        # Float64 rule classifies ~2046 bottom cells with frac = 0.1999995… as immersed although
+        # 0.107 kept them wet. Reconstruct the 0.107 mask as strict ∪ {rounding band} and check
+        # it reproduces the 0.107 count (2707869 for OM2-1, from the Oct-30 build log).
+        frac3D = fill(NaN, Nx, Ny, Nz)
+        for j in 1:Ny, i in 1:Nx
+            hb[i, j] ≥ 0 && continue
+            k = findfirst(k -> zf[k] ≤ hb[i, j] < zf[k + 1], 1:Nz)
+            k === nothing && continue
+            frac3D[i, j, k] = (zf[k + 1] - hb[i, j]) / Δr[k]
         end
+        rounding_band = (0.199 .≤ frac3D .< ε) .& .!wet_old
+        wet_old107 = wet_old .| rounding_band
+        @info "  0.107 mask reconstruction: strict $(count(wet_old)) + rounding band $(count(rounding_band)) = $(count(wet_old107))  (0.107 build log: Nidx = 2707869 for OM2-1)"
+        newly_wet = findall(wet3D .& .!wet_old107)
+        newly_dry = findall(.!wet3D .& wet_old107)
+        @info "Wet-mask 0.117 vs reconstructed 0.107: newly wet $(length(newly_wet)), newly dry $(length(newly_dry)), net $(length(newly_wet) - length(newly_dry)) (expected net +114)"
+        for c in newly_wet[1:min(end, 60)]
+            i, j, k = Tuple(c)
+            kb = findfirst(k -> zf[k] ≤ hb[i, j] < zf[k + 1], 1:Nz)
+            @info "    newly wet $(Tuple(c)): bottom=$(hb[i, j])  bottom cell kb=$kb  z_face_top(k)=$(zf[k + 1])  z_face_bot(k)=$(zf[k])  frac(kb)=$(kb === nothing ? NaN : frac3D[i, j, kb])  wet below? $(k > 1 ? wet3D[i, j, k - 1] : false)  wet above? $(k < Nz ? wet3D[i, j, k + 1] : false)"
+        end
+        for c in newly_dry[1:min(end, 60)]
+            i, j, k = Tuple(c)
+            kb = findfirst(k -> zf[k] ≤ hb[i, j] < zf[k + 1], 1:Nz)
+            @info "    newly DRY $(Tuple(c)): bottom=$(hb[i, j])  bottom cell kb=$kb  z_face_top(k)=$(zf[k + 1])  z_face_bot(k)=$(zf[k])  frac(kb)=$(kb === nothing ? NaN : frac3D[i, j, kb])"
+        end
+        # Is the column structure still contiguous (no wet cell below a dry one)?
+        nholes = 0
+        for j in 1:Ny, i in 1:Nx, k in 2:Nz
+            (wet3D[i, j, k - 1] && !wet3D[i, j, k]) && (nholes += 1)
+        end
+        @info "  columns with a dry cell above a wet cell in the 0.117 mask: $nholes"
         if @isdefined(cells)
             nw = Set(Tuple.(newly_wet))
             @info "  Asymmetric cells that are newly wet: $(count(in(nw), ijk)) / $(length(ijk))"
