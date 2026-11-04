@@ -208,7 +208,9 @@ end
 # 2707983 vs 2707869 wet-cell discrepancy seen on Oceananigans 0.117.
 let
     grid_wrong = load_tripolar_grid(grid_file, CPU(); fold_topology = CenterFolded)
-    (; wet3D = wet_wrong, Nidx = Nidx_wrong) = compute_wet_mask(grid_wrong)
+    wm_wrong = compute_wet_mask(grid_wrong)
+    wet_wrong = wm_wrong.wet3D
+    Nidx_wrong = wm_wrong.Nidx
     global WET_WRONG = wet_wrong   # for Test 1f
     @info "Test 1e: wet cells — FaceFolded grid: $Nidx, CenterFolded grid: $Nidx_wrong"
     extra = findall(wet_wrong .& .!wet3D)
