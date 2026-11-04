@@ -9,6 +9,7 @@ Usage:
 
 using Oceananigans
 using Oceananigans.Grids: rnodes, Center, Face, CenterFolded
+using NCDatasets
 using JLD2
 using SparseArrays
 using LinearAlgebra
@@ -208,6 +209,7 @@ end
 let
     grid_wrong = load_tripolar_grid(grid_file, CPU(); fold_topology = CenterFolded)
     (; wet3D = wet_wrong, Nidx = Nidx_wrong) = compute_wet_mask(grid_wrong)
+    global WET_WRONG = wet_wrong   # for Test 1f
     @info "Test 1e: wet cells — FaceFolded grid: $Nidx, CenterFolded grid: $Nidx_wrong"
     extra = findall(wet_wrong .& .!wet3D)
     missing_ = findall(.!wet_wrong .& wet3D)
@@ -234,6 +236,39 @@ let
         if a isa AbstractArray
             d = count(Array(a) .!= Array(b))
             @info "  immersed_boundary.$name: $(d) differing entries of $(length(a))"
+        end
+    end
+end
+
+# Test 1f: wet cells vs the PARENT model grid (MOM's kmt from ocean_grid.nc).
+# Σ kmt over wet columns must equal our Nidx, and every column's wet-cell count must equal kmt.
+let
+    default_parent_grid = Dict(
+        "ACCESS-OM2-1" => "/g/data/ik11/outputs/access-om2/1deg_jra55_iaf_omip2_cycle6/output305/ocean/ocean_grid.nc",
+    )
+    parent_grid_file = get(ENV, "PARENT_OCEAN_GRID_NC", get(default_parent_grid, parentmodel, ""))
+    if isempty(parent_grid_file) || !isfile(parent_grid_file)
+        @warn "Test 1f skipped: no parent ocean_grid.nc for $parentmodel (set PARENT_OCEAN_GRID_NC)" parent_grid_file
+    else
+        kmt = NCDataset(parent_grid_file) do ds
+            Array(ds["kmt"][:, :])
+        end
+        kmt = coalesce.(kmt, 0.0)
+        kmt_i = round.(Int, kmt)
+        Nx, Ny, Nz = size(wet3D)
+        @info "Test 1f: parent kmt: size=$(size(kmt_i)), wet columns=$(count(>(0), kmt_i)), Σkmt=$(sum(kmt_i))  vs Oceananigans Nidx=$Nidx (FaceFolded grid)"
+        size(kmt_i) == (Nx, Ny) || @warn "  kmt size ≠ (Nx, Ny)=($Nx, $Ny) — comparing the overlapping block"
+        nwet_col = dropdims(sum(wet3D; dims = 3); dims = 3)
+        nx = min(Nx, size(kmt_i, 1)); ny = min(Ny, size(kmt_i, 2))
+        mism = [(i, j, kmt_i[i, j], nwet_col[i, j]) for j in 1:ny, i in 1:nx if kmt_i[i, j] != nwet_col[i, j]]
+        @info "  columns whose wet-cell count ≠ kmt: $(length(mism)) / $(nx * ny)"
+        for m in mism[1:min(end, 30)]
+            @info "    (i=$(m[1]), j=$(m[2])): kmt=$(m[3])  oceananigans wet cells=$(m[4])"
+        end
+        if @isdefined(WET_WRONG)
+            nwet_col_w = dropdims(sum(WET_WRONG; dims = 3); dims = 3)
+            mism_w = count(kmt_i[i, j] != nwet_col_w[i, j] for j in 1:ny, i in 1:nx)
+            @info "  (CenterFolded grid: columns ≠ kmt: $mism_w)"
         end
     end
 end
