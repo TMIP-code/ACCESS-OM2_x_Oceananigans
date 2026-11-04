@@ -396,9 +396,12 @@ function tripolargrid_from_supergrid(
 end
 
 
-function load_tripolar_grid(grid_file, arch = CPU(), FT = Float64)
+# `fold_topology` is the Tripolar mapping's fold-side type (`FaceFolded` for every ACCESS-OM2
+# grid). It is a keyword only so diagnostics (test/test_TM_symmetry.jl) can build the
+# wrong-fold grid deliberately and diff it against the right one — never change it in production.
+function load_tripolar_grid(grid_file, arch = CPU(), FT = Float64; fold_topology = FaceFolded)
     gd = load(grid_file) # gd for grid Dict
-    underlying_grid = build_underlying_grid(gd, arch, FT)
+    underlying_grid = build_underlying_grid(gd, arch, FT; fold_topology)
     acm = active_cells_map_enabled()
     return ImmersedBoundaryGrid(
         underlying_grid,
@@ -409,7 +412,7 @@ function load_tripolar_grid(grid_file, arch = CPU(), FT = Float64)
 end
 
 # Single-process (CPU or single GPU): use low-level positional constructor with saved arrays
-function build_underlying_grid(gd, arch, FT = Float64)
+function build_underlying_grid(gd, arch, FT = Float64; fold_topology = FaceFolded)
     # Reconstruct MutableVerticalDiscretization from plain z_faces via generate_coordinate
     z_faces = gd["z_faces"]
     _, z_mvd = Oceananigans.Grids.generate_coordinate(
@@ -451,7 +454,7 @@ function build_underlying_grid(gd, arch, FT = Float64)
         # not the full `RightFaceFolded` topology — `default_pivot` compares against `FaceFolded`
         # and anything else yields a UPivot (center-fold) zipper on this face-folded grid
         # (found via test/test_TM_symmetry.jl: asymmetric Jacobian rows at j = Ny).
-        Tripolar(gd["north_poles_latitude"], gd["first_pole_longitude"], gd["southernmost_latitude"], FaceFolded),
+        Tripolar(gd["north_poles_latitude"], gd["first_pole_longitude"], gd["southernmost_latitude"], fold_topology),
     )
     @assert grid.z isa MutableVerticalDiscretization "Serial grid: expected MutableVerticalDiscretization, got $(typeof(grid.z))"
     return grid

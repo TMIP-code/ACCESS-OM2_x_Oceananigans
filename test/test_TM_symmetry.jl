@@ -8,7 +8,7 @@ Usage:
 """
 
 using Oceananigans
-using Oceananigans.Grids: rnodes, Center, Face
+using Oceananigans.Grids: rnodes, Center, Face, CenterFolded
 using JLD2
 using SparseArrays
 using LinearAlgebra
@@ -200,6 +200,42 @@ let
     end
     @info "  CenterField default BCs: north = $(f.boundary_conditions.north)"
     @info "  grid topology = $(topology(grid))"
+end
+
+# Test 1e: which cells differ between the wrong-fold (CenterFolded → UPivot) and the
+# right-fold (FaceFolded → FPivot) grids built from the same grid.jld2? This is the
+# 2707983 vs 2707869 wet-cell discrepancy seen on Oceananigans 0.117.
+let
+    grid_wrong = load_tripolar_grid(grid_file, CPU(); fold_topology = CenterFolded)
+    (; wet3D = wet_wrong, Nidx = Nidx_wrong) = compute_wet_mask(grid_wrong)
+    @info "Test 1e: wet cells — FaceFolded grid: $Nidx, CenterFolded grid: $Nidx_wrong"
+    extra = findall(wet_wrong .& .!wet3D)
+    missing_ = findall(.!wet_wrong .& wet3D)
+    @info "  cells wet only in the CenterFolded grid: $(length(extra)); wet only in FaceFolded: $(length(missing_))"
+    Nx, Ny, Nz = size(wet3D)
+    for (label, set) in (("only-CenterFolded", extra), ("only-FaceFolded", missing_))
+        isempty(set) && continue
+        ii = [c[1] for c in set]; jjv = [c[2] for c in set]; kk = [c[3] for c in set]
+        @info "  $label: i range $(extrema(ii)), j range $(extrema(jjv)) (at j=Ny: $(count(==(Ny), jjv))), k range $(extrema(kk))"
+        @info "  $label k-histogram: " * join(["k=$k:$(count(==(k), kk))" for k in sort(unique(kk))], " ")
+        for c in set[1:min(end, 30)]
+            i, j, k = Tuple(c)
+            # raw bottom and the bottom cell this column should have
+            hb_ = Array(load(grid_file, "bottom"))[i, j]
+            zf_ = Array(rnodes(grid.underlying_grid, Center(), Center(), Face()))
+            kb = findfirst(k -> zf_[k] ≤ hb_ < zf_[k + 1], 1:Nz)
+            @info "    $label $(Tuple(c)): raw bottom=$hb_  bottom cell kb=$kb  wet(FaceFolded) below/above: $(k > 1 ? wet3D[i, j, k - 1] : false)/$(k < Nz ? wet3D[i, j, k + 1] : false)  wet(CenterFolded) below/above: $(k > 1 ? wet_wrong[i, j, k - 1] : false)/$(k < Nz ? wet_wrong[i, j, k + 1] : false)"
+        end
+    end
+    # do the immersed boundaries themselves differ (numerical bottom height / bottom index)?
+    ib_ok = grid.immersed_boundary; ib_wr = grid_wrong.immersed_boundary
+    for name in propertynames(ib_ok)
+        a = getproperty(ib_ok, name); b = getproperty(ib_wr, name)
+        if a isa AbstractArray
+            d = count(Array(a) .!= Array(b))
+            @info "  immersed_boundary.$name: $(d) differing entries of $(length(a))"
+        end
+    end
 end
 
 # Test 2: LUMP/SPRAY via OceanTransportMatrixBuilder
