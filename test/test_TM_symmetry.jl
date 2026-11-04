@@ -81,6 +81,18 @@ if !M_sym && Nidx == size(M, 1)
     @info "  k-level histogram of involved cells: " * join(["k=$k:$(count(==(k), ks))" for k in sort(unique(ks))], " ")
     @info "  j range: $(extrema(js)) (Ny=$Ny; fold row j=Ny involved: $(count(==(Ny), js)))"
     @info "  Bottom-adjacent (cell below is dry) among involved: $(count(c -> (c[3] == 1 || !wet3D[c[1], c[2], c[3] - 1]), ijk)) / $(length(ijk))"
+    # Characterise the fold mapping of the one-sided couplings: (row j, col j) and (row i + col i)
+    Nx = size(wet3D, 1)
+    jj = Dict{Tuple{Int, Int}, Int}()
+    isum = Dict{Tuple{Int, Int, Int}, Int}()   # (row j, col j, row i + col i) → count
+    for (r, c) in asym_pairs
+        ri, rj, _ = Tuple(idx[r]); ci, cj, _ = Tuple(idx[c])
+        jj[(rj, cj)] = get(jj, (rj, cj), 0) + 1
+        isum[(rj, cj, ri + ci)] = get(isum, (rj, cj, ri + ci), 0) + 1
+    end
+    @info "  (row j, col j) histogram of one-sided entries: " * join(["$k:$v" for (k, v) in sort(collect(jj))], " ")
+    top = sort(collect(isum); by = last, rev = true)[1:min(end, 12)]
+    @info "  (row j, col j, row i + col i) top combos (Nx=$Nx, so Nx+1 = F-pivot mirror, Nx = shifted): " * join(["$k:$v" for (k, v) in top], " ")
     for (n, (r, c)) in enumerate(asym_pairs[1:min(end, 25)])
         @info "    M[$r,$c]=$(M[r, c]) at row=$(Tuple(idx[r])) col=$(Tuple(idx[c]))  (no reverse entry)"
     end
@@ -94,8 +106,26 @@ let ib = grid.immersed_boundary
         zf = Array(rnodes(ug, Center(), Center(), Face()))        # Nz+1 faces
         Δr = diff(zf)
         ε = ib.minimum_fractional_cell_height
-        hb = Array(interior(ib.bottom_height))[:, :, 1]
+        # raw bottom height as saved by create_grid.jl (what 0.107 used directly);
+        # 0.117 stores a clamped/adjusted "numerical" height in ib.bottom_height instead
+        hb_raw = Array(load(grid_file, "bottom"))
+        hb = hb_raw[1:size(wet3D, 1), 1:size(wet3D, 2)]
         Nx, Ny, Nz = size(wet3D)
+        @info "  raw bottom: size=$(size(hb_raw)), range=$(extrema(hb))"
+        # how many raw-bottom cells are thin partial cells (open fraction < ε) under the 0.107 rule?
+        let nthin = 0, nthin_now_wet = 0
+            for j in 1:Ny, i in 1:Nx
+                hb[i, j] ≥ 0 && continue
+                k = findfirst(k -> zf[k] ≤ hb[i, j] < zf[k + 1], 1:Nz)
+                k === nothing && continue
+                frac = (zf[k + 1] - hb[i, j]) / Δr[k]
+                if frac < ε
+                    nthin += 1
+                    wet3D[i, j, k] && (nthin_now_wet += 1)
+                end
+            end
+            @info "  columns whose raw bottom lands in a cell with open fraction < ε: $nthin; of these, that cell is wet in the 0.117 mask: $nthin_now_wet"
+        end
         wet_old = falses(Nx, Ny, Nz)
         for k in 1:Nz, j in 1:Ny, i in 1:Nx
             r★ = zf[k + 1] - Δr[k] * ε
@@ -114,9 +144,38 @@ let ib = grid.immersed_boundary
             nw = Set(Tuple.(newly_wet))
             @info "  Asymmetric cells that are newly wet: $(count(in(nw), ijk)) / $(length(ijk))"
         end
+        # k / j histograms of the newly wet cells
+        if !isempty(newly_wet)
+            kk = [c[3] for c in newly_wet]; jn = [c[2] for c in newly_wet]
+            @info "  newly wet k-histogram: " * join(["k=$k:$(count(==(k), kk))" for k in sort(unique(kk))], " ")
+            @info "  newly wet j range: $(extrema(jn)); at fold row j=Ny: $(count(==(Ny), jn))"
+        end
     catch e
         @warn "Could not recompute the 0.107 wet mask" exception = (e, catch_backtrace())
     end
+end
+
+# Test 1d: probe the north (fold) halo fill of a Center field directly.
+# Fill the interior with a unique code, fill halos, and read back which interior cell each
+# halo cell at j = Ny+1, Ny+2 maps to. Expected for a face-folded tripolar grid (F-pivot
+# zipper): halo(i, Ny+1) == interior(Nx+1-i, Ny) and halo(i, Ny+2) == interior(Nx+1-i, Ny-1).
+let
+    Nx, Ny, Nz = size(wet3D)
+    f = CenterField(grid)
+    code(i, j, k) = Float64(i + 1000 * j + 1_000_000 * k)
+    for k in 1:Nz, j in 1:Ny, i in 1:Nx
+        f[i, j, k] = code(i, j, k)
+    end
+    fill_halo_regions!(f)
+    decode(v) = (Int(mod(v, 1000)), Int(mod(div(v, 1000), 1000)), Int(div(v, 1_000_000)))
+    k = 5
+    @info "Test 1d: north halo fill of a CenterField (k=$k; expected F-pivot: halo(i,Ny+1) ← (Nx+1-i, Ny))"
+    for i in (1, 2, 78, 180, 181, 282, 283, 359, 360)
+        h1 = decode(f[i, Ny + 1, k]); h2 = decode(f[i, Ny + 2, k])
+        @info "    halo(i=$i, Ny+1) ← $(h1)   halo(i=$i, Ny+2) ← $(h2)   [F-pivot expects ($(Nx + 1 - i), $Ny) and ($(Nx + 1 - i), $(Ny - 1))]"
+    end
+    @info "  CenterField default BCs: north = $(f.boundary_conditions.north)"
+    @info "  grid topology = $(topology(grid))"
 end
 
 # Test 2: LUMP/SPRAY via OceanTransportMatrixBuilder
