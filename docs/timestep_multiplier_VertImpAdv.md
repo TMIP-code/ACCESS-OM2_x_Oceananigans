@@ -65,7 +65,10 @@ blow-up column above.
 > (test/test_TM_symmetry.jl: asymmetric-entry map, halo-fill probe,
 > CenterFolded-vs-FaceFolded mask diff, parent-`kmt` comparison). Guard:
 > `WET_CELLS_EXPECTED` in model_configs makes `compute_wet_mask` error on
-> any wet-count mismatch.
+> any wet-count mismatch. Post-fix verification (tmsym 183177464): M
+> structurally symmetric, lump/spray + Mc pass, and **every one of the
+> 108,000 columns has the same wet-cell count as the parent `kmt`**
+> (Σkmt = 2707869 = Nidx; the wrong-fold grid differed in 76 columns).
 
 > [!WARNING]
 > **Never build a transport matrix with `VERT_IMPLICIT_ADV=yes`.** The TM is
@@ -113,8 +116,8 @@ survive, but they must be confirmed. **Post-fix reruns** (commit `85f421d`):
 
 | `M` | Δt | explicit | VIA | Job IDs (explicit / VIA) |
 |---|---|---|---|---|
-| 4  | 6 h  | queued | queued | 183177465 / 183177466 |
-| 6  | 9 h  | queued | queued | 183177467 / 183177468 |
+| 4  | 6 h  | ✓ (max 1.606, mean 0.7097 yr) | ✓ identical to ~1e-8 yr; the explicit 2.4-yr transient at (331, 160, 40) is again absent | 183177465 / 183177466 |
+| 6  | 9 h  | running | running | 183177467 / 183177468 |
 | 12 | 18 h | — | — | (rerun after M=6 confirms) |
 
 - **Works**: VIA lifts AB2 from M=4 to **M=6** (1.5× over today's
