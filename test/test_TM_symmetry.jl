@@ -236,7 +236,7 @@ let
     for name in propertynames(ib_ok)
         a = getproperty(ib_ok, name); b = getproperty(ib_wr, name)
         if a isa AbstractArray
-            d = count(Array(a) .!= Array(b))
+            d = count(collect(parent(a)) .!= collect(parent(b)))
             @info "  immersed_boundary.$name: $(d) differing entries of $(length(a))"
         end
     end
