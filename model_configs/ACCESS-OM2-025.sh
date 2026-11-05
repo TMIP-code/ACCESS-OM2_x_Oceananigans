@@ -17,6 +17,11 @@ VELOCITY_SOURCE=${VELOCITY_SOURCE:-totaltransport}
 # adjoint/TRAF legs in particular) — M=2 is the CFL-stable default for OM2-025.
 TIMESTEP_MULT=${TIMESTEP_MULT:-2}
 
+# --- Wet-cell count of the (serial) immersed grid (see ACCESS-OM2-1.sh). Value
+# from every serial 0.107 build/run log of this experiment; compute_wet_mask
+# errors on mismatch. Set to "" to skip.
+WET_CELLS_EXPECTED=${WET_CELLS_EXPECTED-36952668}
+
 # --- NK preconditioner coarsening (medium matrix → 2x2) ---
 LUMP_AND_SPRAY=${LUMP_AND_SPRAY:-2x2}
 

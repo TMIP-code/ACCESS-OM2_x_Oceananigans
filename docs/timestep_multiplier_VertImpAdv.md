@@ -53,6 +53,21 @@ and the Somali upwelling column (331–332, 160–165, k≈42), i.e. the
 blow-up column above.
 
 > [!WARNING]
+> **Oceananigans 0.117 fold regression (fixed in `972891c`).** 0.117 takes the
+> north Zipper pivot from the `Tripolar` mapping's fold type parameter. The
+> loader passed `RightFaceFolded` / nothing, which 0.117 reads as
+> `CenterFolded` → U-pivot zipper on our face-folded grid. Effects: tracer
+> halos at j = Ny+1 filled from row Ny−1 (asymmetric Jacobian, NK's
+> `lump_and_spray` refuses it) **and the eastern half of the fold row's
+> bathymetry overwritten by its mirror** (164 spurious wet + 50 spurious dry
+> cells, 2707983 ≠ 2707869). Every run before `972891c` on this branch is
+> invalid. Diagnosed with `JOB_CHAIN=tmsym bash scripts/test_driver.sh`
+> (test/test_TM_symmetry.jl: asymmetric-entry map, halo-fill probe,
+> CenterFolded-vs-FaceFolded mask diff, parent-`kmt` comparison). Guard:
+> `WET_CELLS_EXPECTED` in model_configs makes `compute_wet_mask` error on
+> any wet-count mismatch.
+
+> [!WARNING]
 > **Never build a transport matrix with `VERT_IMPLICIT_ADV=yes`.** The TM is
 > the traced Jacobian of the *explicit* tendency, which with the split only
 > carries `wᵉ`; the implicit `wⁱ` part would be missing. The matrix scripts
@@ -85,11 +100,22 @@ Julia log for `VERT_IMPLICIT_ADV = yes` and
 
 ### Standalone 1-year (`run1yr`)
 
+**Pre-fix runs (wrong fold, kept for reference only):**
+
 | `M` | Δt | explicit | VIA | Job IDs (explicit / VIA) |
 |---|---|---|---|---|
 | 4  | 6 h  | ✓ | ✓ (identical to ~1e-8 yr) | 182993498 / 182993507 |
 | 6  | 9 h  | ✗ blows up from t ≈ 0.5 yr at (331, 160, 40) | ✓ (max 1.70 yr, same as M=4) | 182996809 / 182996810 |
 | 12 | 18 h | ✗ | ✗ identical blow-up from t ≈ 0.17 yr at (237, 140, 37) | 183007641 / 183007645 |
+
+The hot spots are far from the fold, so the conclusions are expected to
+survive, but they must be confirmed. **Post-fix reruns** (commit `85f421d`):
+
+| `M` | Δt | explicit | VIA | Job IDs (explicit / VIA) |
+|---|---|---|---|---|
+| 4  | 6 h  | queued | queued | 183177465 / 183177466 |
+| 6  | 9 h  | queued | queued | 183177467 / 183177468 |
+| 12 | 18 h | — | — | (rerun after M=6 confirms) |
 
 - **Works**: VIA lifts AB2 from M=4 to **M=6** (1.5× over today's
   production Δt). The explicit M=6 failure is a vertical hot spot in the
@@ -106,11 +132,14 @@ Julia log for `VERT_IMPLICIT_ADV = yes` and
 
 | Chain | `M` | TMbuild | NK | Status | NK wall | Φ! calls | mean age (yr) |
 |---|---|---|---|---|---|---|---|
-| baseline explicit | 4 | 183049235 | 183049237 | queued / held | — | — | — |
-| VIA | 6 | 183049238 (explicit) | 183049239 | queued / held | — | — | — |
+| baseline explicit | 4 | 183153575 ✓ | — | NK pending `tmsym` (183177464) | — | — | — |
+| VIA | 6 | 183153576 ✓ (explicit) | — | NK pending `tmsym` | — | — | — |
 
-(Two earlier attempts, 183016505-508 and 183048627-632, died in TMbuild on
-the zstar and active-cells-map API changes above.)
+The post-fix TMs are structurally identical to the last 0.107 build
+(2707869 rows, nnz 18,543,441, 15 colours). Earlier attempts: 183016505-508
+and 183048627-632 died in TMbuild on 0.117 API changes; 183049235-239
+built on the wrong fold and NK failed in `lump_and_spray` on the resulting
+asymmetry.
 
 Ideal NK speedup = 6/4 = 1.5× if the Φ! count is unchanged. No explicit
 M=6 NK control (its forward map already fails standalone).
@@ -137,3 +166,8 @@ M=6 NK control (its forward map already fails standalone).
   above). Phase 3 attempts 1–2 failed in TMbuild on the zstar and
   active-cells-map API changes; resubmitted after `a84db2b`. `probeVIA`
   added and run (183049014).
+- 2026-11-04/05 — NK failed in `lump_and_spray` (asymmetric M) → traced to
+  the 0.117 fold-pivot regression (see warning). Fixed (`972891c`); wet
+  mask back to 2707869 = 0.107; TMs rebuilt (183153575/6); Phase 1/2
+  standalone reruns submitted (183177465-468); `WET_CELLS_EXPECTED` guard
+  added. `probeVIA` (183049014) also ran on the wrong fold — rerun needed.

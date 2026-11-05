@@ -640,7 +640,34 @@ function compute_wet_mask(grid)
     wet3D = .!isnan.(Array(interior(fNaN)))
     idx = findall(wet3D)
     Nidx = length(idx)
+    check_wet_cell_count(grid, Nidx)
     return (; wet3D, idx, Nidx)
+end
+
+"""
+    check_wet_cell_count(grid, Nidx)
+
+Guard against a silently changed ocean: if `WET_CELLS_EXPECTED` is set (per model in
+`model_configs/*.sh`, validated against the parent MOM `kmt`), the wet-cell count of the
+*global* grid must match it exactly. Skipped for distributed (per-rank) grids, whose
+`Nidx` is local, and when the variable is unset/empty (model not yet validated).
+
+This caught the Oceananigans 0.117 fold-pivot regression (a `CenterFolded` `Tripolar`
+mapping overwrote the eastern half of the fold row's bathymetry: 2707983 ≠ 2707869).
+"""
+function check_wet_cell_count(grid, Nidx)
+    architecture(grid) isa Distributed && return nothing
+    s = get(ENV, "WET_CELLS_EXPECTED", "")
+    isempty(s) && return nothing
+    expected = tryparse(Int, s)
+    expected === nothing && error("WET_CELLS_EXPECTED must be an integer (got: \"$s\")")
+    Nidx == expected || error(
+        "Wet-cell count $Nidx ≠ WET_CELLS_EXPECTED=$expected. The immersed grid no longer " *
+            "matches the parent-model ocean (check the Tripolar fold topology / PartialCellBottom " *
+            "handling of this Oceananigans version; run `JOB_CHAIN=tmsym bash scripts/test_driver.sh`). " *
+            "Set WET_CELLS_EXPECTED=\"\" only to deliberately bypass this check."
+    )
+    return nothing
 end
 
 
