@@ -148,9 +148,22 @@ launch latency), not by stepping, and ~half the 12 min is startup +
 Pardiso factorisation. The Δt lever can only pay where stepping dominates
 — OM2-025 / OM2-01. The mean periodic age moves 790 → 807 yr (2.2 %),
 the expected surface-relaxation (3Δt) shift, same order as M=1→4 in
-[timestep_multiplier_NK.md](timestep_multiplier_NK.md). Pure per-step
-VIA cost is being measured with `run1yrfast` (184121042 explicit M=4 /
-184121045 VIA M=4 / 184121046 VIA M=6).
+[timestep_multiplier_NK.md](timestep_multiplier_NK.md).
+
+**Per-step cost of the split (`run1yrfast`, no I/O, V100, warm run):**
+
+| Config | Steps | Sim wall | ms/step | Job |
+|---|---|---|---|---|
+| explicit M=4 | 1461 | 4.06 s | 2.8 | 184121042 |
+| VIA M=4      | 1461 | 6.22 s | 4.3 (**1.53×**) | 184121045 |
+| VIA M=6      | 974  | 3.96 s | 4.1 | 184121046 |
+
+So on OM2-1 a VIA step costs ~1.5× an explicit step and VIA-M=6 merely
+breaks even with explicit-M=4 — zero net gain, consistent with the NK
+result. The 1.5× is surprisingly large for a scheme that only adds a
+per-face scale and three tridiagonal coefficients; whether it shrinks on
+the compute-bound OM2-025/OM2-01 grids (or hides a launch-count issue in
+the fork's AVID path) is the next thing to measure there.
 
 The post-fix TMs are structurally identical to the last 0.107 build
 (2707869 rows, nnz 18,543,441, 15 colours). Earlier attempts: 183016505-508
@@ -171,12 +184,25 @@ failing M=18. OM2-025 is therefore the real test of the premise.
 
 | Integrator | `M` | Δt | explicit | VIA | Job IDs (explicit / VIA) |
 |---|---|---|---|---|---|
-| AB2  | 4  | 2 h   | queued (✗ in the old config) | queued | 184121303 / 184121304 |
-| AB2  | 6  | 3 h   | queued | queued | 184121305 / 184121306 |
-| SRK3 | 18 | 9 h   | queued (✗ in the old config) | queued | 184121307 / 184121310 |
+| AB2  | 4  | 2 h   | ✗ job (grid bug) | ✗ job (grid bug) | 184121303 / 184121304 |
+| AB2  | 6  | 3 h   | ✗ job (grid bug) | ✗ job (grid bug) | 184121305 / 184121306 |
+| SRK3 | 18 | 9 h   | ✗ job (grid bug) | ✗ job (grid bug) | 184121307 / 184121310 |
 
-TMbuild at the default M=2 (184121047, CPU) doubles as the first
-`WET_CELLS_EXPECTED=36952668` check of the serial OM2-025 grid on 0.117.
+TMbuild at the default M=2 (184121047, CPU, 17 min) **passed the
+`WET_CELLS_EXPECTED=36952668` guard** on the serial OM2-025 grid (0.117),
+nnz 255,133,958, 14 colours.
+
+> [!WARNING]
+> **0.117 distributed grid regression (open).** All six 1x2 runs died in
+> `load_fts` with "partition halo-size mismatch": the partition files are
+> fine (halos 7×7×4, rank-0 Ny = 453 as LBS prescribes) but the *runtime*
+> distributed grid has the **global** size (1440×1080) and the global
+> `TwoSided{Closed, FaceFolded}` topology on both ranks, where 0.107 gave
+> 1440×453 `RightConnected` / 1440×627 `LeftConnectedRightFaceFolded`.
+> Diagnosing with `JOB_CHAIN=gridmetrics bash scripts/test_driver.sh`
+> (184224409) plus a new log line in the distributed builder. No partition
+> rebuild is needed; if one ever is, use the model-config defaults
+> (1x2, LBS).
 
 ## To do
 
