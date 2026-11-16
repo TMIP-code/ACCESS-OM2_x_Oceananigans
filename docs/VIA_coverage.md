@@ -112,17 +112,21 @@ only written for M with at least one active face in some snapshot.
 
 `w_from_total_transport_monthly.jld2` (`VELOCITY_SOURCE=totaltransport`,
 `W_FORMULATION=wprescribed`, `PRESCRIBED_W_SOURCE=parent`), 360 × 300 × 50,
-2 638 170 wet faces, 69 813 wet columns. Login-node run of commit `a6384c8`;
-PBS job `183049014.gadi-pbs` (same commit, see below).
+2 638 060 wet faces, 69 809 wet columns. PBS job `183182478.gadi-pbs`
+(commit `47cc6f9`, **corrected tripolar fold** — see the fold-regression
+warning in [timestep_multiplier_VertImpAdv.md](timestep_multiplier_VertImpAdv.md)).
+The first run, `183049014` (commit `a6384c8`), used the mis-folded grid
+(2 638 170 faces / 69 813 columns); its table differed only in the 4th
+significant digit at M = 12, so the conclusions below are unchanged.
 
 ```
    M         Δt    face% mean     face% max     col% mean      col% any   maxcnt     maxΣ      α_max
    1     1.50 h             0             0             0             0        0        0     0.1623
    2     3.00 h             0             0             0             0        0        0     0.3247
    3     4.50 h             0             0             0             0        0        0      0.487
-   4     6.00 h     0.0001042     0.0004928      0.001432      0.008594        8       14     0.6494   ← current TIMESTEP_MULT
-   6     9.00 h     0.0007834       0.00235      0.008236       0.03581       13       31      0.974
-  12    18.00 h      0.008724       0.01342       0.08929        0.2564       17      141      1.948
+   4     6.00 h     0.0001042     0.0004928      0.001432      0.008595        8       14     0.6494   ← current TIMESTEP_MULT
+   6     9.00 h     0.0007834       0.00235      0.008237       0.03581       13       31      0.974
+  12    18.00 h      0.008715       0.01342       0.08893        0.255        17      141      1.948
 largest α: snapshot 4 at (i=284,j=275,k=50) zF=-2.3m lon=7.66 lat=78.11  w=-7.507e-05 m/s  α(M=1)=0.1623
 smallest M with any active face: 4;  M at which the worst face becomes active: M > 3.08
 ```

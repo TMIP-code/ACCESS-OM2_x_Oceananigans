@@ -117,8 +117,10 @@ survive, but they must be confirmed. **Post-fix reruns** (commit `85f421d`):
 | `M` | Δt | explicit | VIA | Job IDs (explicit / VIA) |
 |---|---|---|---|---|
 | 4  | 6 h  | ✓ (max 1.606, mean 0.7097 yr) | ✓ identical to ~1e-8 yr; the explicit 2.4-yr transient at (331, 160, 40) is again absent | 183177465 / 183177466 |
-| 6  | 9 h  | running | running | 183177467 / 183177468 |
-| 12 | 18 h | — | — | (rerun after M=6 confirms) |
+| 6  | 9 h  | ✗ blows up from t ≈ 0.5 yr at (331, 160, 40), max 1e29 yr | ✓ (max 1.54, mean 0.730 yr) | 183177467 / 183177468 |
+| 12 | 18 h | queued | queued | 184110554 / 184110555 |
+
+Post-fix the M=4 and M=6 verdicts are unchanged (same cells, same timing).
 
 - **Works**: VIA lifts AB2 from M=4 to **M=6** (1.5× over today's
   production Δt). The explicit M=6 failure is a vertical hot spot in the
@@ -135,8 +137,8 @@ survive, but they must be confirmed. **Post-fix reruns** (commit `85f421d`):
 
 | Chain | `M` | TMbuild | NK | Status | NK wall | Φ! calls | mean age (yr) |
 |---|---|---|---|---|---|---|---|
-| baseline explicit | 4 | 183153575 ✓ | — | NK pending `tmsym` (183177464) | — | — | — |
-| VIA | 6 | 183153576 ✓ (explicit) | — | NK pending `tmsym` | — | — | — |
+| baseline explicit | 4 | 183153575 ✓ | 183182477 | ✓ Success, 5 Newton it. | 12:05 | 67 | 789.93 |
+| VIA | 6 | 183153576 ✓ (explicit) | 184110552 | queued | — | — | — |
 
 The post-fix TMs are structurally identical to the last 0.107 build
 (2707869 rows, nnz 18,543,441, 15 colours). Earlier attempts: 183016505-508
