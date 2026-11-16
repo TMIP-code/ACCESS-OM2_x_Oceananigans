@@ -534,6 +534,8 @@ function build_underlying_grid(gd, arch::Distributed, FT = Float64)
     LX = workers[1] == 1 ? Periodic : FullyConnected
     ny = nylocal[yrank + 1]
     nx = nxlocal[xrank + 1]
+    @info "build_underlying_grid(Distributed): rank ($xrank, $yrank) local (nx, ny, Nz) = ($nx, $ny, $Nz), " *
+        "nylocal = $nylocal, LX = $LX, LY = $LY, irange = $irange, jrange = $jrange"
 
     # 6. z and radius from global grid
     # For MutableVerticalDiscretization (z-star), the σ/η/∂t_σ fields are 2D
