@@ -108,6 +108,35 @@ active column is additionally ringed in red because at 1° they are a handful
 of isolated cells that would otherwise vanish at figure resolution. Maps are
 only written for M with at least one active face in some snapshot.
 
+## Results — ACCESS-OM2-025, 1968-1977, cfl = 0.5
+
+PBS job `184111348.gadi-pbs` (corrected fold, 1440 × 1080 × 50,
+35 981 747 wet faces, 970 921 wet columns). The table completed; the job
+was then SIGKILLed at the 48 GB cap while plotting the M ≥ 12 maps (maps
+exist for M = 3, 4, 6, 9) — rerun with more memory or `VIA_PLOTS=no`.
+
+```
+   M         Δt    face% mean     face% max     col% mean      col% any   maxcnt     maxΣ      α_max
+   1     30 min             0             0             0             0        0        0     0.2052
+   2     1.00 h             0             0             0             0        0        0     0.4103   ← current TIMESTEP_MULT
+   3     1.50 h     3.474e-06     1.945e-05     4.291e-05      0.000206        5       13     0.6155
+   4     2.00 h       4.4e-05     7.782e-05      0.000412      0.001442       12       60     0.8207
+   6     3.00 h     0.0002879     0.0003752      0.002292       0.00618       16      137      1.231
+   9     4.50 h      0.001293      0.001542       0.01132       0.02884       17      190      1.847
+  12     6.00 h      0.003209      0.003616       0.02797       0.07035       19      209      2.462
+  18     9.00 h       0.01025       0.01087       0.08489        0.2089       25      226      3.693
+  36    18.00 h       0.06046         0.064        0.4414         1.026       39      425      7.386
+largest α: snapshot 12 at (i=1288,j=1047,k=34) zF=-177.7m lon=67.91 lat=77.22  w=-0.003379 m/s  α(M=1)=0.2052
+smallest M with any active face: 3;  M at which the worst face becomes active: M > 2.44
+```
+
+The worst face is the documented OM2-025 wall cell (1288, 1047, ~35) in
+[timestep_multiplier.md](timestep_multiplier.md) — a Barents/Kara shelf-edge
+downwelling of 3 mm/s at 178 m — and it leads 8 of the 12 months; the others
+are the equatorial Pacific (154, 485, 42–43) and the Somali upwelling
+(1324, 535, 43), the same family as OM2-1's (331, 160, 42). Even at M=36
+(18 h) only 0.06 % of wet faces / 1 % of columns are ever implicit.
+
 ## Results — ACCESS-OM2-1, 1968-1977, cfl = 0.5
 
 `w_from_total_transport_monthly.jld2` (`VELOCITY_SOURCE=totaltransport`,

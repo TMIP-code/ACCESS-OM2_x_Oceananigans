@@ -118,9 +118,9 @@ survive, but they must be confirmed. **Post-fix reruns** (commit `85f421d`):
 |---|---|---|---|---|
 | 4  | 6 h  | ✓ (max 1.606, mean 0.7097 yr) | ✓ identical to ~1e-8 yr; the explicit 2.4-yr transient at (331, 160, 40) is again absent | 183177465 / 183177466 |
 | 6  | 9 h  | ✗ blows up from t ≈ 0.5 yr at (331, 160, 40), max 1e29 yr | ✓ (max 1.54, mean 0.730 yr) | 183177467 / 183177468 |
-| 12 | 18 h | queued | queued | 184110554 / 184110555 |
+| 12 | 18 h | ✗ (1e80 yr) | ✗ identical onset at (237, 140, 37) | 184110554 / 184110555 |
 
-Post-fix the M=4 and M=6 verdicts are unchanged (same cells, same timing).
+Post-fix all three verdicts are unchanged (same cells, same timing).
 
 - **Works**: VIA lifts AB2 from M=4 to **M=6** (1.5× over today's
   production Δt). The explicit M=6 failure is a vertical hot spot in the
@@ -138,7 +138,19 @@ Post-fix the M=4 and M=6 verdicts are unchanged (same cells, same timing).
 | Chain | `M` | TMbuild | NK | Status | NK wall | Φ! calls | mean age (yr) |
 |---|---|---|---|---|---|---|---|
 | baseline explicit | 4 | 183153575 ✓ | 183182477 | ✓ Success, 5 Newton it. | 12:05 | 67 | 789.93 |
-| VIA | 6 | 183153576 ✓ (explicit) | 184110552 | queued | — | — | — |
+| VIA | 6 | 183153576 ✓ (explicit) | 184110552 | ✓ Success, 5 Newton it. | 12:20 | 68 | 807.08 |
+
+**No NK wall gain on OM2-1.** Convergence is identical (5 Newton
+iterations, 67 vs 68 Φ! calls) but the per-Φ wall is 5–6 s in *both* runs
+although M=6 takes 974 steps vs 1461: on OM2-1 (5.4 M cells, V100) the
+forward map is dominated by fixed per-call overhead (init, callbacks,
+launch latency), not by stepping, and ~half the 12 min is startup +
+Pardiso factorisation. The Δt lever can only pay where stepping dominates
+— OM2-025 / OM2-01. The mean periodic age moves 790 → 807 yr (2.2 %),
+the expected surface-relaxation (3Δt) shift, same order as M=1→4 in
+[timestep_multiplier_NK.md](timestep_multiplier_NK.md). Pure per-step
+VIA cost is being measured with `run1yrfast` (184121042 explicit M=4 /
+184121045 VIA M=4 / 184121046 VIA M=6).
 
 The post-fix TMs are structurally identical to the last 0.107 build
 (2707869 rows, nnz 18,543,441, 15 colours). Earlier attempts: 183016505-508
@@ -149,15 +161,33 @@ asymmetry.
 Ideal NK speedup = 6/4 = 1.5× if the Φ! count is unchanged. No explicit
 M=6 NK control (its forward map already fails standalone).
 
+## Results — OM2-025 (1968-1977, totaltransport/wparent/mkappaV, 1x2_LBS)
+
+`probeVIA` (184111348; table in [VIA_coverage.md](VIA_coverage.md)) confirms
+the documented wall cell **(1288, 1047, 34)** — 68°E, 77°N, 178 m, w ≈
+−3.3 mm/s — is the vertical hot spot: α(M=1) = 0.205, so the cap activates
+from M=3 and α reaches 2.5 at SRK3's explicit limit M=12 and 3.7 at the
+failing M=18. OM2-025 is therefore the real test of the premise.
+
+| Integrator | `M` | Δt | explicit | VIA | Job IDs (explicit / VIA) |
+|---|---|---|---|---|---|
+| AB2  | 4  | 2 h   | queued (✗ in the old config) | queued | 184121303 / 184121304 |
+| AB2  | 6  | 3 h   | queued | queued | 184121305 / 184121306 |
+| SRK3 | 18 | 9 h   | queued (✗ in the old config) | queued | 184121307 / 184121310 |
+
+TMbuild at the default M=2 (184121047, CPU) doubles as the first
+`WET_CELLS_EXPECTED=36952668` check of the serial OM2-025 grid on 0.117.
+
 ## To do
 
-1. Phase 3 results above (NK wall, Φ! count, mean age vs baseline); then
-   `run1yrNK-plotNK` on the VIA solution.
-2. ~~Coverage diagnostic `probeVIA`~~ — done (job 183049014), see
-   [VIA_coverage.md](VIA_coverage.md). Run it for OM2-025 / OM2-01 before
-   their ladders.
-3. OM2-025: repeat the standalone ladder (M ∈ {12, 18, 36}, SRK3 and
-   AB2) — the fold cell (1288, 1047, ~35) wall.
+1. ~~Phase 3 NK on OM2-1~~ — done, no wall gain (see above);
+   `run1yrNK-plotNK` on the VIA solution optional.
+2. ~~Coverage diagnostic `probeVIA`~~ — done for OM2-1 (183182478) and
+   OM2-025 (184111348; maps OOM'd at 48 GB after M=9 — rerun with more
+   memory or `VIA_PLOTS=no` if the maps are wanted). OM2-01 pending.
+3. OM2-025 standalone pairs above; then NK at the best VIA rung vs the
+   SRK3-M=9 production baseline (6 h NK — this is where the speedup
+   should finally show).
 4. OM2-01 (`PARTITION=1x2`): AB2 M ∈ {2, 3, 6, 9, …}; goal is to lift the
    current M=1/2 cap, possibly enough for centered advection again.
 5. Make `validate_age_field` error on unphysical ages (warning above).
