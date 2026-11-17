@@ -141,9 +141,10 @@ vertical cap becomes the binding one again.
 3. **OM2-025 with upwind3 + VIA**: pairs at AB2 M ∈ {6, 12} and SRK3 M=18
    (`ADVECTION_SCHEME=upwind3`, needs GRID_HZ ≥ 3 — current grid has 4). If
    VIA lifts a rung there, run NK at that rung vs the production baseline.
-4. **OM2-01**: run a serial job first (`TMbuild`, megamem) so the
-   `WET_CELLS_EXPECTED=351532308` guard and the fold are exercised on 0.117
-   (`tmsym` needs that TM); then `probeVIA` (needs > 48 GB), then pairs at AB2
+4. **OM2-01**: `probeVIA` is running (184266183, normal/48 CPU/192 GB,
+   `VIA_PLOTS=no`) — it tells whether the AB2-M=3 wall is vertical. Then a
+   serial job (`TMbuild`, megamem) so the `WET_CELLS_EXPECTED=351532308`
+   guard and the fold are exercised on 0.117 (`tmsym` needs that TM), then pairs at AB2
    M ∈ {2, 3, 6} with the model-config defaults (`PARTITION=1x4`, LBS,
    gpuhopper — do **not** force 1x2; the `1x2` in
    [timestep_multiplier.md](timestep_multiplier.md#om2-01-δt--400-s-baseline)
