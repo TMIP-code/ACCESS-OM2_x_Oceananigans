@@ -26,7 +26,7 @@ vertical-CFL hot spots, so this lifts them at ~AB2 per-step cost.
 | `vertical_time_discretization_from_env()`, `advection_from_scheme(s; time_discretization)` | [src/shared_utils/config.jl](../src/shared_utils/config.jl), used in [src/setup_model.jl](../src/setup_model.jl) |
 | Matrix builds **refuse** the flag (traced Jacobian of the explicit tendency would omit `wⁱ`); NK reuses the explicit TM as preconditioner | [src/matrix_setup.jl](../src/matrix_setup.jl), [src/create_snapshot_matrices.jl](../src/create_snapshot_matrices.jl) |
 | `JOB_CHAIN=probeVIA` — offline coverage of `α > cfl` per `M`/month (CPU) | [src/probe_VIA_coverage.jl](../src/probe_VIA_coverage.jl), doc [VIA_coverage.md](VIA_coverage.md) |
-| `WET_CELLS_EXPECTED` per model (OM2-1 2707869, OM2-025 36952668, OM2-01 **unset**) → `compute_wet_mask` errors on mismatch | [model_configs/](../model_configs/), [src/shared_utils/grid.jl](../src/shared_utils/grid.jl) |
+| `WET_CELLS_EXPECTED` per model **and experiment** (OM2-1 cycle6 2707869; OM2-025 cycle6 36952668; OM2-01 cycle4 351532308, Qian wthp/wthmp 351923295 — a different bathymetry) → `compute_wet_mask` errors on mismatch; unknown experiment → skipped | [model_configs/](../model_configs/), [src/shared_utils/grid.jl](../src/shared_utils/grid.jl) |
 | `JOB_CHAIN=tmsym bash scripts/test_driver.sh` — M symmetry, lump/spray, fold halo probe, wet mask vs parent `kmt` | [test/test_TM_symmetry.jl](../test/test_TM_symmetry.jl) |
 | `JOB_CHAIN=gridmetrics bash scripts/test_driver.sh` — distributed vs serial grid, bit-exact | [test/test_grid_metrics_distributed.jl](../test/test_grid_metrics_distributed.jl) |
 
@@ -49,8 +49,10 @@ vertical-CFL hot spots, so this lifts them at ~AB2 per-step cost.
 > invalid. Post-fix: wet mask identical to 0.107 and to the parent `kmt` in
 > all 108,000 OM2-1 columns; TMs structurally identical to the 0.107 build.
 > The `WET_CELLS_EXPECTED` guard exists so this can never pass unnoticed
-> again — **set it for OM2-01 before trusting any OM2-01 run** (old logs show
-> several serial counts; 94962778 appears most often but is unverified).
+> again. OM2-01 values come from the serial 0.107 TM builds (the per-rank
+> 1x4 counts in run logs sum to them exactly); they have not yet been
+> exercised on 0.117 — the first OM2-01 serial job (TMbuild or `tmsym`) is
+> that check.
 
 > [!WARNING]
 > **`validate_age_field` lets unstable runs exit 0** (warns on
@@ -121,8 +123,9 @@ age shifts +2.2 % at M=6, the usual `3Δt` surface-relaxation effect.
    `TMbuild` with `VERT_IMPLICIT_ADV=no` at that `M`, then `NK` with `yes`.
    Compare NK wall, Φ! count, mean age. Both TWs (1968-1977, 1999-2008) per
    the NK doc's OM2-025 caveat.
-4. **OM2-01**: first pin `WET_CELLS_EXPECTED` from a serial 0.107 log and
-   run `tmsym`-style checks (fold, kmt); then `probeVIA`, then pairs at AB2
+4. **OM2-01**: run a serial job first (`TMbuild`, megamem) so the
+   `WET_CELLS_EXPECTED=351532308` guard and the fold are exercised on 0.117
+   (`tmsym` needs that TM); then `probeVIA` (needs > 48 GB), then pairs at AB2
    M ∈ {2, 3, 6} with the model-config defaults (`PARTITION=1x4`, LBS,
    gpuhopper — do **not** force 1x2; the `1x2` in
    [timestep_multiplier.md](timestep_multiplier.md#om2-01-δt--400-s-baseline)

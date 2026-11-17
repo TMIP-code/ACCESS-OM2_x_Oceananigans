@@ -15,10 +15,17 @@ VELOCITY_SOURCE=${VELOCITY_SOURCE:-totaltransport}
 # --- Tracer timestep multiplier (Δt = M·Δt_base) ---
 TIMESTEP_MULT=${TIMESTEP_MULT:-4}
 
-# --- Wet-cell count of the (serial) immersed grid, validated against the parent
-# MOM kmt. compute_wet_mask errors if the loaded grid disagrees — this caught the
-# Oceananigans 0.117 fold-pivot regression (2707983 ≠ 2707869). Set to "" to skip.
-WET_CELLS_EXPECTED=${WET_CELLS_EXPECTED-2707869}
+# --- Wet-cell count of the (serial) immersed grid, per EXPERIMENT, validated
+# against the parent MOM kmt (all 108,000 columns match). compute_wet_mask errors
+# if the loaded grid disagrees — this caught the Oceananigans 0.117 fold-pivot
+# regression (2707983 ≠ 2707869). Unknown experiment → "" → check skipped; add
+# its count here once validated. Set to "" explicitly to bypass.
+case "${EXPERIMENT:-}" in
+    1deg_jra55_iaf_omip2_cycle6) _wet_default=2707869 ;;
+    *)                           _wet_default="" ;;
+esac
+WET_CELLS_EXPECTED=${WET_CELLS_EXPECTED-$_wet_default}
+unset _wet_default
 
 # --- NK preconditioner coarsening (small matrix → 2x2 is plenty) ---
 LUMP_AND_SPRAY=${LUMP_AND_SPRAY:-2x2}

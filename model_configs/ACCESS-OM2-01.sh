@@ -28,6 +28,20 @@ VELOCITY_SOURCE=${VELOCITY_SOURCE:-cgridtransports}
 # M=2 blow-up 169631164. See also weno5 as an alternative if M=2 is wanted.
 TIMESTEP_MULT=${TIMESTEP_MULT:-1}
 
+# --- Wet-cell count of the (serial) immersed grid, per EXPERIMENT (the Qian
+# runs use a different bathymetry than the IAF cycles: grid.jld2 files differ).
+# Values are the serial `Nidx` printed by every 0.107 TM build of that
+# experiment (6 cycle4 builds, 4 Qian builds); the 1x4 per-rank counts sum to
+# them exactly. compute_wet_mask errors on mismatch (serial grids only).
+# Unknown experiment → "" → check skipped; add its count here once validated.
+case "${EXPERIMENT:-}" in
+    01deg_jra55v140_iaf_cycle4)                                         _wet_default=351532308 ;;
+    01deg_jra55v13_ryf9091_qian_wthp|01deg_jra55v13_ryf9091_qian_wthmp) _wet_default=351923295 ;;
+    *)                                                                  _wet_default="" ;;
+esac
+WET_CELLS_EXPECTED=${WET_CELLS_EXPECTED-$_wet_default}
+unset _wet_default
+
 # --- NK preconditioner coarsening (large matrix → 4x4 to fit Pardiso budget) ---
 LUMP_AND_SPRAY=${LUMP_AND_SPRAY:-4x4}
 
