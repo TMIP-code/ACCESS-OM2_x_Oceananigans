@@ -123,48 +123,54 @@ SRK3-M=12. **With centered2 there is no net speedup from VIA at OM2-025.**
 
 ## Next steps (for whoever picks this up)
 
-**Where this leaves the idea.** On both grids VIA does what it promises
-(kills the vertical hot-spot blow-up, one rung) at a modest cost at scale,
-but the very next rung is always a horizontal / integrator wall for
-centered2, so Δt cannot be pushed far enough to pay. Two ways it could still
-pay: (a) **OM2-01**, where AB2 fails already at M=3 (20 min) — if that wall
-is vertical, VIA buys a rung where every step is expensive; (b) **pair VIA
-with upwind3/WENO5** (whose numerical diffusion lifts the horizontal wall —
-see [timestep_multiplier.md](timestep_multiplier.md) and
-[OM2-01_upwind3_NK_solve.md](OM2-01_upwind3_NK_solve.md)) so that the
-vertical cap becomes the binding one again.
+### OM2-01 — probe only (1968-1977, cycle4, serial CPU)
 
-1. ~~OM2-025 pairs~~ — done (table above).
-2. **Explain the AB2-M=4 VIA wall outlier** (7.5 min vs 2.5 min): rerun
-   submitted (184278168); if the 3× repeats it contradicts the +10 % seen
-   at M=6/18 and needs profiling (`run1yrncu`). The OM2-1 1.5× vs OM2-025
-   10 % mismatch already says the overhead is a fixed per-step cost (extra
-   launches / a sync), not per-cell arithmetic — the tridiagonal solve
-   itself is value-independent.
-3. **OM2-025 with upwind3 + VIA**: pairs at AB2 M ∈ {6, 12} and SRK3 M=18
-   (`ADVECTION_SCHEME=upwind3`, needs GRID_HZ ≥ 3 — current grid has 4). If
-   VIA lifts a rung there, run NK at that rung vs the production baseline.
-4. **OM2-01** — `probeVIA` done (184266183, 10 min, 93 GB; table in
-   [VIA_coverage.md](VIA_coverage.md)): α_max(M=1) = 0.24, so **at M=2 no
-   face is implicit** — VIA with cfl = 0.5 cannot touch the production
-   AB2-M=2 wall (13 min), which must be horizontal / κV-front driven (as the
-   model-config comment says). First rung where VIA acts is M=3 (α = 0.72),
-   where explicit AB2 failed and SRK3 passed. Options, in order of cost:
-   (a) AB2-M=3 pair, explicit vs VIA — if VIA holds, that is 3× fewer steps
-   than M=1 at AB2 cost (~2.7× net); (b) AB2-M=2 pair with `VIA_CFL=0.2` to
-   engage the cap there (only worth it if (a) suggests the M=2 wall has a
-   vertical component); (c) upwind3 + VIA. Each OM2-01 run1yr is ~1.7 h on
-   4 H200s — get the user's go-ahead. The serial OM2-01 grid is already
-   validated on 0.117: the probe (which calls `compute_wet_mask`) ran with the
-   `WET_CELLS_EXPECTED=351532308` guard active and reported exactly that
-   count. Pairs at AB2
-   M ∈ {2, 3, 6} with the model-config defaults (`PARTITION=1x4`, LBS,
-   gpuhopper — do **not** force 1x2; the `1x2` in
+`probeVIA` 184266183 (table in [VIA_coverage.md](VIA_coverage.md)):
+α_max(M=1) = 0.24 at the same Barents shelf-edge downwelling (68°E 77°N,
+27–46 m). **At the production-relevant M=2 (13 min) no face exceeds the
+0.5 cap, so VIA is inert there**; the documented AB2-M=2 blow-up (monthly
+κV, job 169631164) is not a vertical-CFL failure. M=3 (20 min, α = 0.72) is
+the first rung where VIA acts; explicit AB2-M=3 failed and SRK3-M=3 passed.
+The job also exercised the `WET_CELLS_EXPECTED=351532308` guard on the
+0.117 serial grid: passed.
+
+## Where this leaves the idea
+
+On every grid VIA does exactly what it promises — it removes the one rung
+of wall caused by a vertical hot spot (OM2-1 AB2 M=4→6, OM2-025 AB2
+M≤3→4) — and converges identically in NK. It does not pay, for three
+reasons: (1) the next rung up is always a horizontal / integrator wall for
+centered2 (OM2-1 M=12, OM2-025 AB2-M=6 and SRK3-M=18), so Δt cannot be
+pushed far enough; (2) the per-step overhead is 1.5× on OM2-1 (fixed
+per-step cost, see below) and ~10 % on OM2-025; (3) at OM2-01 the scheme is
+inert at M=2 with cfl = 0.5. Two routes could still make it pay: pairing it
+with **upwind3/WENO5**, whose diffusion lifts the horizontal wall so the
+vertical cap becomes binding again (upwind3 is already the OM2-01 NK
+scheme, see [OM2-01_upwind3_NK_solve.md](OM2-01_upwind3_NK_solve.md)); or
+**OM2-01 AB2-M=3**, if that wall turns out vertical.
+
+## Next steps (for whoever picks this up)
+
+1. **Read the AB2-M=4 VIA rerun** (184278168, OM2-025). The first run took
+   7.5 min vs 2.5 min explicit, inconsistent with the ~10 % overhead at
+   M=6/18. If the 3× repeats, profile (`JOB_CHAIN=run1yrncu`); the OM2-1
+   1.5× vs OM2-025 10 % mismatch already says the overhead is a fixed
+   per-step cost (extra launches or a sync), not per-cell arithmetic — the
+   tridiagonal solve itself is value-independent.
+2. **upwind3 + VIA on OM2-025** (cheapest route with a real chance): pairs
+   at AB2 M ∈ {6, 12} and SRK3 M=18 with `ADVECTION_SCHEME=upwind3` (grid
+   has GRID_HZ=4, fine). If VIA lifts a rung, NK at that rung vs the
+   production SRK3-M=9 baseline, both TWs; build the TM with the flag off.
+3. **OM2-01 AB2-M=3 pair** (explicit vs VIA): if VIA holds, that is 3×
+   fewer steps than production M=1 at ~1.1× step cost. ~1.7 h on 4 H200s
+   per run — get the user's go-ahead. Use model-config defaults
+   (`PARTITION=1x4`, LBS, gpuhopper; the `1x2` in
    [timestep_multiplier.md](timestep_multiplier.md#om2-01-δt--400-s-baseline)
-   is historical). Note the NaN-hang caveat there for distributed runs.
-5. Housekeeping: make `validate_age_field` error on unphysical ages; delete
-   the diagnostic `@info` in the distributed builder once no longer useful;
-   `run1yrNK-plotNK` on a VIA solution if plots are wanted; merge the
+   is historical). Only if that suggests a vertical component at M=2, try
+   AB2-M=2 with `VIA_CFL=0.2`. Mind the NaN-hang caveat for distributed runs.
+4. **Housekeeping**: make `validate_age_field` error on unphysical ages;
+   remove the diagnostic `@info` in the distributed grid builder; the Qian
+   OM2-01 wet count (351923295) is still unexercised on 0.117; merge the
    0.117 fixes to `main` only together with the Manifest bump.
 
 ## Log (condensed)
