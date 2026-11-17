@@ -50,9 +50,9 @@ vertical-CFL hot spots, so this lifts them at ~AB2 per-step cost.
 > all 108,000 OM2-1 columns; TMs structurally identical to the 0.107 build.
 > The `WET_CELLS_EXPECTED` guard exists so this can never pass unnoticed
 > again. OM2-01 values come from the serial 0.107 TM builds (the per-rank
-> 1x4 counts in run logs sum to them exactly); they have not yet been
-> exercised on 0.117 — the first OM2-01 serial job (TMbuild or `tmsym`) is
-> that check.
+> 1x4 counts in run logs sum to them exactly); the cycle4 value was
+> re-confirmed on 0.117 by the serial `probeVIA` job 184266183 (guard active,
+> 351532308 wet cells). The Qian value is not yet exercised on 0.117.
 
 > [!WARNING]
 > **`validate_age_field` lets unstable runs exit 0** (warns on
@@ -136,15 +136,28 @@ vertical cap becomes the binding one again.
 
 1. ~~OM2-025 pairs~~ — done (table above).
 2. **Explain the AB2-M=4 VIA wall outlier** (7.5 min vs 2.5 min): rerun
-   `run1yrfast` explicit vs VIA at AB2-M=4 on OM2-025; if the 3× is real it
-   contradicts the +10 % seen at M=6/18 and must be understood.
+   submitted (184278168); if the 3× repeats it contradicts the +10 % seen
+   at M=6/18 and needs profiling (`run1yrncu`). The OM2-1 1.5× vs OM2-025
+   10 % mismatch already says the overhead is a fixed per-step cost (extra
+   launches / a sync), not per-cell arithmetic — the tridiagonal solve
+   itself is value-independent.
 3. **OM2-025 with upwind3 + VIA**: pairs at AB2 M ∈ {6, 12} and SRK3 M=18
    (`ADVECTION_SCHEME=upwind3`, needs GRID_HZ ≥ 3 — current grid has 4). If
    VIA lifts a rung there, run NK at that rung vs the production baseline.
-4. **OM2-01**: `probeVIA` is running (184266183, normal/48 CPU/192 GB,
-   `VIA_PLOTS=no`) — it tells whether the AB2-M=3 wall is vertical. Then a
-   serial job (`TMbuild`, megamem) so the `WET_CELLS_EXPECTED=351532308`
-   guard and the fold are exercised on 0.117 (`tmsym` needs that TM), then pairs at AB2
+4. **OM2-01** — `probeVIA` done (184266183, 10 min, 93 GB; table in
+   [VIA_coverage.md](VIA_coverage.md)): α_max(M=1) = 0.24, so **at M=2 no
+   face is implicit** — VIA with cfl = 0.5 cannot touch the production
+   AB2-M=2 wall (13 min), which must be horizontal / κV-front driven (as the
+   model-config comment says). First rung where VIA acts is M=3 (α = 0.72),
+   where explicit AB2 failed and SRK3 passed. Options, in order of cost:
+   (a) AB2-M=3 pair, explicit vs VIA — if VIA holds, that is 3× fewer steps
+   than M=1 at AB2 cost (~2.7× net); (b) AB2-M=2 pair with `VIA_CFL=0.2` to
+   engage the cap there (only worth it if (a) suggests the M=2 wall has a
+   vertical component); (c) upwind3 + VIA. Each OM2-01 run1yr is ~1.7 h on
+   4 H200s — get the user's go-ahead. The serial OM2-01 grid is already
+   validated on 0.117: the probe (which calls `compute_wet_mask`) ran with the
+   `WET_CELLS_EXPECTED=351532308` guard active and reported exactly that
+   count. Pairs at AB2
    M ∈ {2, 3, 6} with the model-config defaults (`PARTITION=1x4`, LBS,
    gpuhopper — do **not** force 1x2; the `1x2` in
    [timestep_multiplier.md](timestep_multiplier.md#om2-01-δt--400-s-baseline)

@@ -108,6 +108,36 @@ active column is additionally ringed in red because at 1° they are a handful
 of isolated cells that would otherwise vanish at figure resolution. Maps are
 only written for M with at least one active face in some snapshot.
 
+## Results — ACCESS-OM2-01, 1968-1977, cfl = 0.5
+
+PBS job `184266183.gadi-pbs` (`01deg_jra55v140_iaf_cycle4`, corrected fold,
+3600 × 2700 × 75, 345 457 069 wet faces, 6 075 239 wet columns; normal
+queue, 48 CPU, 93 GB used, 10 min, `VIA_PLOTS=no`).
+
+```
+   M         Δt    face% mean     face% max     col% mean      col% any   maxcnt     maxΣ      α_max
+   1      7 min             0             0             0             0        0        0     0.2399   ← current TIMESTEP_MULT
+   2     13 min             0             0             0             0        0        0     0.4799
+   3     20 min     6.827e-06     1.274e-05     6.858e-05     0.0003127       21       45     0.7198
+   6     40 min     0.0001657     0.0002513      0.000978      0.003193       32      191       1.44
+   9     1.00 h     0.0006019      0.000816      0.003624       0.01104       35      264      2.159
+  18     2.00 h      0.004581      0.005961       0.02782       0.08079       38      358      4.319
+  27     3.00 h       0.01286       0.01612       0.07669        0.2141       40      413      6.478
+  54     6.00 h       0.05736       0.06755        0.3268         0.843       44      483      12.96
+  81     9.00 h        0.1209        0.1387         0.676         1.678       54      549      19.44
+ 162    18.00 h        0.3748        0.4147         2.016         4.772       66      673      38.87
+largest α: snapshot 10 at (i=3224,j=2614,k=63) zF=-27.5m lon=67.73 lat=77.07  w=-0.002267 m/s  α(M=1)=0.2399
+smallest M with any active face: 3;  M at which the worst face becomes active: M > 2.08
+```
+
+**Nothing is implicit at M=2** (α_max = 0.48 < 0.5): with the default cfl
+the scheme is inert exactly at the rung OM2-01 production would like to
+reach, so the documented AB2-M=2 blow-up (monthly κV, job 169631164) cannot
+be a vertical-CFL failure. The worst face is the same Barents shelf-edge
+downwelling as OM2-025's wall cell (68°E, 77°N; here at 27–46 m, w ≈
+2–3 mm/s), with the Weddell shelf (0°E, 70°S) and the equatorial Pacific
+(242°W) next.
+
 ## Results — ACCESS-OM2-025, 1968-1977, cfl = 0.5
 
 PBS job `184111348.gadi-pbs` (corrected fold, 1440 × 1080 × 50,
