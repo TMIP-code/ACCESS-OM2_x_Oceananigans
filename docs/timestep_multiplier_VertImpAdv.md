@@ -184,11 +184,12 @@ failing M=18. OM2-025 is therefore the real test of the premise.
 
 | Integrator | `M` | Δt | explicit | VIA | Job IDs (explicit / VIA) |
 |---|---|---|---|---|---|
-| AB2  | 4  | 2 h   | queued | queued | 184249458 / 184249459 |
-| AB2  | 6  | 3 h   | queued | queued | 184249460 / 184249463 |
-| SRK3 | 18 | 9 h   | queued | queued | 184249471 / 184249473 |
+| AB2  | 4  | 2 h   | queued | queued | 184250902 / 184250903 |
+| AB2  | 6  | 3 h   | queued | queued | 184250905 / 184250908 |
+| SRK3 | 18 | 9 h   | queued | queued | 184250922 / 184250923 |
 
-(First attempt 184121303-310 died on the distributed-grid dispatch bug below.)
+(Attempts 184121303-310 and 184249458-473 died on the two distributed-grid
+issues below; the latter were deleted before running.)
 
 TMbuild at the default M=2 (184121047, CPU, 17 min) **passed the
 `WET_CELLS_EXPECTED=36952668` guard** on the serial OM2-025 grid (0.117),
@@ -204,8 +205,13 @@ nnz 255,133,958, 14 colours.
 > keyword-accepting methods, so the keyword-less `arch::Distributed` method
 > was silently bypassed (gridmetrics 184224409: `local_Ny = 300` on both
 > ranks, no distributed-builder log line). Both methods now take the
-> keyword; verified by gridmetrics 184249457. Lesson: when adding a keyword
-> to one method of a multi-method function, add it to all of them.
+> keyword. Lesson: when adding a keyword to one method of a multi-method
+> function, add it to all of them. The distributed builder then hit a real
+> 0.117 change — `MutableVerticalDiscretization` grew from 11 to 17 fields
+> (Δ⁻¹ and σ⁻¹ scalings) — now built from `fieldnames` (`f179c5b`).
+> **Verified** by gridmetrics 184250558: both ranks get their local slabs
+> with `TwoSided{Closed, Connected}` / `TwoSided{Connected, FaceFolded}` and
+> all metrics match the serial grid bit-for-bit.
 
 ## To do
 
