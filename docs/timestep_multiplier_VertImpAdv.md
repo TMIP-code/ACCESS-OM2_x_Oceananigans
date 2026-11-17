@@ -184,25 +184,28 @@ failing M=18. OM2-025 is therefore the real test of the premise.
 
 | Integrator | `M` | Δt | explicit | VIA | Job IDs (explicit / VIA) |
 |---|---|---|---|---|---|
-| AB2  | 4  | 2 h   | ✗ job (grid bug) | ✗ job (grid bug) | 184121303 / 184121304 |
-| AB2  | 6  | 3 h   | ✗ job (grid bug) | ✗ job (grid bug) | 184121305 / 184121306 |
-| SRK3 | 18 | 9 h   | ✗ job (grid bug) | ✗ job (grid bug) | 184121307 / 184121310 |
+| AB2  | 4  | 2 h   | queued | queued | 184249458 / 184249459 |
+| AB2  | 6  | 3 h   | queued | queued | 184249460 / 184249463 |
+| SRK3 | 18 | 9 h   | queued | queued | 184249471 / 184249473 |
+
+(First attempt 184121303-310 died on the distributed-grid dispatch bug below.)
 
 TMbuild at the default M=2 (184121047, CPU, 17 min) **passed the
 `WET_CELLS_EXPECTED=36952668` guard** on the serial OM2-025 grid (0.117),
 nnz 255,133,958, 14 colours.
 
 > [!WARNING]
-> **0.117 distributed grid regression (open).** All six 1x2 runs died in
-> `load_fts` with "partition halo-size mismatch": the partition files are
-> fine (halos 7×7×4, rank-0 Ny = 453 as LBS prescribes) but the *runtime*
-> distributed grid has the **global** size (1440×1080) and the global
-> `TwoSided{Closed, FaceFolded}` topology on both ranks, where 0.107 gave
-> 1440×453 `RightConnected` / 1440×627 `LeftConnectedRightFaceFolded`.
-> Diagnosing with `JOB_CHAIN=gridmetrics bash scripts/test_driver.sh`
-> (184224409) plus a new log line in the distributed builder. No partition
-> rebuild is needed; if one ever is, use the model-config defaults
-> (1x2, LBS).
+> **Distributed grid dispatch bug (self-inflicted, fixed in `6f04de6`).**
+> The first OM2-025 pairs died in `load_fts` with "partition halo-size
+> mismatch": the partition files were fine (halos 7×7×4, rank-0 Ny = 453),
+> but every rank had received the **global** grid. Cause: `2b062f7` gave
+> the serial `build_underlying_grid` a `fold_topology` keyword and the
+> loader passed it; a Julia call with keywords dispatches only among
+> keyword-accepting methods, so the keyword-less `arch::Distributed` method
+> was silently bypassed (gridmetrics 184224409: `local_Ny = 300` on both
+> ranks, no distributed-builder log line). Both methods now take the
+> keyword; verified by gridmetrics 184249457. Lesson: when adding a keyword
+> to one method of a multi-method function, add it to all of them.
 
 ## To do
 
