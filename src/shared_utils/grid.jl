@@ -558,23 +558,29 @@ function build_underlying_grid(gd, arch::Distributed, FT = Float64; fold_topolog
         child_arch = child_architecture(arch)
         local_topo = (LX, LY, Bounded)
         local_args = (local_topo, (nx, ny, Nz), (Hx, Hy, Hz))
-        # z-face/center arrays are 1D (z-only), shared across ranks
-        cᵃᵃᶠ = on_architecture(child_arch, global_z.cᵃᵃᶠ)
-        cᵃᵃᶜ = on_architecture(child_arch, global_z.cᵃᵃᶜ)
-        Δᵃᵃᶠ = on_architecture(child_arch, global_z.Δᵃᵃᶠ)
-        Δᵃᵃᶜ = on_architecture(child_arch, global_z.Δᵃᵃᶜ)
-        # σ/η/∂t_σ are 2D+halo, must be local-sized
-        σᶜᶜⁿ = new_data(FT, child_arch, (Center, Center, Nothing), local_args...)
-        σᶠᶜⁿ = new_data(FT, child_arch, (Face, Center, Nothing), local_args...)
-        σᶜᶠⁿ = new_data(FT, child_arch, (Center, Face, Nothing), local_args...)
-        σᶠᶠⁿ = new_data(FT, child_arch, (Face, Face, Nothing), local_args...)
-        σᶜᶜ⁻ = new_data(FT, child_arch, (Center, Center, Nothing), local_args...)
-        ηⁿ = new_data(FT, child_arch, (Center, Center, Nothing), local_args...)
-        ∂t_σ = new_data(FT, child_arch, (Center, Center, Nothing), local_args...)
-        for σ in (σᶜᶜ⁻, σᶜᶜⁿ, σᶠᶜⁿ, σᶜᶠⁿ, σᶠᶠⁿ)
-            fill!(σ, 1)
+        # Build the struct field-by-field from its own `fieldnames`, so this survives
+        # Oceananigans adding fields (0.107 had 11; 0.117 has 17: Δ⁻¹ᵃᵃᶠ/ᶜ and the
+        # σ⁻¹ scalings). Rules, mirroring `generate_coordinate` for mutable z:
+        #   • 1-D vertical arrays (names starting with c or Δ) are shared across ranks
+        #     → copy from the global grid;
+        #   • everything else is a 2-D (+halo) horizontal field that must be LOCAL-sized
+        #     (location read off the ᶜ/ᶠ superscripts; ηⁿ and ∂t_σ are (Center, Center));
+        #   • all σ-type scalings start at 1 (z == r); ηⁿ and ∂t_σ start at 0.
+        loc_from_name(s) = occursin("ᶠᶠ", s) ? (Face, Face, Nothing) :
+            occursin("ᶠᶜ", s) ? (Face, Center, Nothing) :
+            occursin("ᶜᶠ", s) ? (Center, Face, Nothing) :
+            (Center, Center, Nothing)
+        zfields = map(fieldnames(MutableVerticalDiscretization)) do fname
+            s = String(fname)
+            if startswith(s, "c") || startswith(s, "Δ")
+                on_architecture(child_arch, getproperty(global_z, fname))
+            else
+                d = new_data(FT, child_arch, loc_from_name(s), local_args...)
+                startswith(s, "σ") && fill!(d, 1)
+                d
+            end
         end
-        z = MutableVerticalDiscretization(cᵃᵃᶠ, cᵃᵃᶜ, Δᵃᵃᶠ, Δᵃᵃᶜ, ηⁿ, σᶜᶜⁿ, σᶠᶜⁿ, σᶜᶠⁿ, σᶠᶠⁿ, σᶜᶜ⁻, ∂t_σ)
+        z = MutableVerticalDiscretization(zfields...)
     else
         z = on_architecture(arch, global_z)
     end
