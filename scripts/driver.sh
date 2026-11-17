@@ -759,10 +759,17 @@ has_step probeCFL && \
 # how much of the grid the adaptive vertically implicit advection would treat
 # implicitly across the TIMESTEP_MULT ladder, and maps it per column; VIA_CFL
 # travels in COMMON_VARS)
-has_step probeVIA && \
+# Resource overrides (PROBE_QUEUE / PROBE_NCPUS / PROBE_MEM): the script's defaults
+# (express, 12 CPU, 48 GB) fit OM2-1; OM2-025's maps OOM'd at 48 GB and OM2-01
+# needs normal/48 CPU/192 GB (VIA_PLOTS=no recommended there).
+if has_step probeVIA; then
+    probe_flags=(--vars "VIA_MAX_DT_HOURS=${VIA_MAX_DT_HOURS:-18},VIA_PLOTS=${VIA_PLOTS:-yes}")
+    [ -n "${PROBE_QUEUE:-}" ] && probe_flags+=(--queue "${PROBE_QUEUE}")
+    [ -n "${PROBE_NCPUS:-}" ] && probe_flags+=(--ncpus "${PROBE_NCPUS}")
+    [ -n "${PROBE_MEM:-}" ]   && probe_flags+=(--mem "${PROBE_MEM}")
     submit_job probeVIA "${WALLTIME_PROBE:-01:00:00}" \
-        scripts/debugging/probe_VIA_coverage.sh \
-        --vars "VIA_MAX_DT_HOURS=${VIA_MAX_DT_HOURS:-18},VIA_PLOTS=${VIA_PLOTS:-yes}" > /dev/null
+        scripts/debugging/probe_VIA_coverage.sh "${probe_flags[@]}" > /dev/null
+fi
 
 # plotMLD (no deps — reads preprocessed per-rank MLD partition files)
 has_step plotMLD && \

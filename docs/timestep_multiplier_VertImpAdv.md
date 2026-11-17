@@ -104,25 +104,43 @@ age shifts +2.2 % at M=6, the usual `3Δt` surface-relaxation effect.
   even at M=36. So OM2-025 is where VIA should pay. (Maps for M ≥ 12 OOM'd at
   48 GB; table complete.)
 - TMbuild at default M=2 (184121047): passed the wet guard, nnz 255 M, 17 min.
-- Standalone pairs **queued** (gpuhopper): AB2 M=4 184250902/903, AB2 M=6
-  184250905/908, SRK3 M=18 184250922/923. Earlier attempts (184121303-310,
-  184249458-473) died on the distributed-grid issues now fixed.
+- Standalone pairs (1x2_LBS, per-rank `max_drift_years` at t = 1 yr; all exit 0):
+
+| Integrator | `M` | Δt | explicit | VIA | sim wall expl / VIA | Jobs |
+|---|---|---|---|---|---|---|
+| AB2  | 4  | 2 h | ✗ 2e11 / 8e43 yr | **✓ max 2.3 / 3.2 yr, mean 0.63 / 0.67** | 2.5 / 7.5 min (VIA outlier, unexplained) | 184250902 / 903 |
+| AB2  | 6  | 3 h | ✗ Inf | ✗ 6e23 / 5e18 yr | 2.42 / 2.63 min (+9 %) | 184250905 / 908 |
+| SRK3 | 18 | 9 h | ✗ Inf | ✗ rank 0 max 2413 yr, rank 1 6e8 yr | 2.28 / 2.52 min (+10 %) | 184250922 / 923 |
+
+**Conclusions.** VIA again removes exactly one rung of vertical wall — AB2
+goes from M ≤ 3 to **M=4** (2 h) — and the next rungs (AB2-M=6, SRK3-M=18)
+fail with VIA too, so they are horizontal/integrator walls (the doc's
+"horizontal CFL ≈ 1.3 at M=18" was right even though the same shelf-edge
+cell hosts the vertical maximum). Per-step VIA overhead at this size is only
+~10 % (vs 1.5× on OM2-1), but AB2-M=4+VIA (4383 steps) still does not beat
+the explicit SRK3-M=9 production setting (1948 steps × 3 stages) or
+SRK3-M=12. **With centered2 there is no net speedup from VIA at OM2-025.**
 
 ## Next steps (for whoever picks this up)
 
-1. **Read the six OM2-025 pairs** (`/qstat`; logs in
-   `logs/julia/ACCESS-OM2-025/…/standardrun/*_1842509*`). Judge by the
-   `max(age)` trajectory, not exit status. Expected: explicit AB2-M=4 and
-   SRK3-M=18 fail at (1288, 1047, ~34); VIA survives. Record in the table.
-2. **Measure VIA per-step cost at OM2-025** with `JOB_CHAIN=run1yrfast`
-   (explicit vs VIA at the same M). If still ~1.5×, profile the fork's AVID
-   path (extra kernel launches? `update_adaptive_timestep!` sync?) before
-   going further — the whole speedup case hinges on this.
-3. **NK at OM2-025** at the best stable VIA rung (likely SRK3-M=18 or
-   AB2-M=6) vs the production SRK3-M=9 baseline (~6 h NK):
-   `TMbuild` with `VERT_IMPLICIT_ADV=no` at that `M`, then `NK` with `yes`.
-   Compare NK wall, Φ! count, mean age. Both TWs (1968-1977, 1999-2008) per
-   the NK doc's OM2-025 caveat.
+**Where this leaves the idea.** On both grids VIA does what it promises
+(kills the vertical hot-spot blow-up, one rung) at a modest cost at scale,
+but the very next rung is always a horizontal / integrator wall for
+centered2, so Δt cannot be pushed far enough to pay. Two ways it could still
+pay: (a) **OM2-01**, where AB2 fails already at M=3 (20 min) — if that wall
+is vertical, VIA buys a rung where every step is expensive; (b) **pair VIA
+with upwind3/WENO5** (whose numerical diffusion lifts the horizontal wall —
+see [timestep_multiplier.md](timestep_multiplier.md) and
+[OM2-01_upwind3_NK_solve.md](OM2-01_upwind3_NK_solve.md)) so that the
+vertical cap becomes the binding one again.
+
+1. ~~OM2-025 pairs~~ — done (table above).
+2. **Explain the AB2-M=4 VIA wall outlier** (7.5 min vs 2.5 min): rerun
+   `run1yrfast` explicit vs VIA at AB2-M=4 on OM2-025; if the 3× is real it
+   contradicts the +10 % seen at M=6/18 and must be understood.
+3. **OM2-025 with upwind3 + VIA**: pairs at AB2 M ∈ {6, 12} and SRK3 M=18
+   (`ADVECTION_SCHEME=upwind3`, needs GRID_HZ ≥ 3 — current grid has 4). If
+   VIA lifts a rung there, run NK at that rung vs the production baseline.
 4. **OM2-01**: run a serial job first (`TMbuild`, megamem) so the
    `WET_CELLS_EXPECTED=351532308` guard and the fold are exercised on 0.117
    (`tmsym` needs that TM); then `probeVIA` (needs > 48 GB), then pairs at AB2
