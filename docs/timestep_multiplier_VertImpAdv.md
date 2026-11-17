@@ -123,8 +123,10 @@ age shifts +2.2 % at M=6, the usual `3Δt` surface-relaxation effect.
    the NK doc's OM2-025 caveat.
 4. **OM2-01**: first pin `WET_CELLS_EXPECTED` from a serial 0.107 log and
    run `tmsym`-style checks (fold, kmt); then `probeVIA`, then pairs at AB2
-   M ∈ {2, 3, 6} with `PARTITION=1x2` (note the NaN-hang caveat in
-   [timestep_multiplier.md](timestep_multiplier.md#om2-01-δt--400-s-baseline)).
+   M ∈ {2, 3, 6} with the model-config defaults (`PARTITION=1x4`, LBS,
+   gpuhopper — do **not** force 1x2; the `1x2` in
+   [timestep_multiplier.md](timestep_multiplier.md#om2-01-δt--400-s-baseline)
+   is historical). Note the NaN-hang caveat there for distributed runs.
 5. Housekeeping: make `validate_age_field` error on unphysical ages; delete
    the diagnostic `@info` in the distributed builder once no longer useful;
    `run1yrNK-plotNK` on a VIA solution if plots are wanted; merge the
