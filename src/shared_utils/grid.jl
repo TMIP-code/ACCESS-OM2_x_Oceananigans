@@ -7,14 +7,18 @@
 
 using Oceananigans.BoundaryConditions: FPivotZipperBoundaryCondition, NoFluxBoundaryCondition, fill_halo_regions!
 using Oceananigans.DistributedComputations: Distributed, local_size, concatenate_local_sizes, ranks
-using Oceananigans.Grids: FullyConnected, LeftConnectedRightFaceFolded, LeftConnectedRightFaceConnected, RightConnected
+# Oceananigans ≥ 0.117 topologies are `TwoSided{L, R}` with side types `Closed | Connected |
+# FaceFolded | …`; the old composite names (FullyConnected, RightConnected,
+# LeftConnectedRightFaceFolded, …) no longer exist. `insert_connected_topology` builds the
+# local y topology; a connected x direction is simply `Connected` (both sides).
+using Oceananigans.Grids: Connected
 using Oceananigans.DistributedComputations: insert_connected_topology
 using Oceananigans.OrthogonalSphericalShellGrids: receiving_rank
 using OffsetArrays: OffsetArray
 using Oceananigans.Grids: Grids, Bounded, Flat, MutableVerticalDiscretization, OrthogonalSphericalShellGrid, Periodic,
     RectilinearGrid, RightFaceFolded, FaceFolded, new_data, topology, validate_dimension_specification, generate_coordinate, on_architecture, znodes
 using Oceananigans.ImmersedBoundaries: ImmersedBoundaryGrid, mask_immersed_field!
-using Oceananigans.OrthogonalSphericalShellGrids: Tripolar, TripolarGrid, continue_south!, partition_tripolar_metric
+using Oceananigans.OrthogonalSphericalShellGrids: Tripolar, TripolarGrid, partition_tripolar_metric
 using Oceananigans.Architectures: CPU, GPU, architecture, child_architecture
 using Oceananigans.Utils: KernelParameters, launch!
 using Oceananigans.AbstractOperations: volume
@@ -464,7 +468,12 @@ end
 # Mirrors the logic of Oceananigans' TripolarGrid(arch::Distributed, ...) in
 # distributed_tripolar_grid.jl lines 117-270, but loads arrays from JLD2 instead
 # of recomputing them from a conformal mapping formula.
-function build_underlying_grid(gd, arch::Distributed, FT = Float64)
+# NOTE: this method MUST accept the same keyword as the serial method. Julia dispatches a
+# call that carries keyword arguments only among methods that declare keywords, so a
+# keyword-less `arch::Distributed` method would be silently bypassed in favour of the
+# generic one — which is exactly what happened on 0.117 (every rank got the global grid;
+# caught by test_driver `gridmetrics`, job 184224409).
+function build_underlying_grid(gd, arch::Distributed, FT = Float64; fold_topology = FaceFolded)
     # 1. Validate partition (mirror Oceananigans checks)
     workers = ranks(arch.partition)
     px = ifelse(isnothing(arch.partition.x), 1, arch.partition.x)
@@ -477,7 +486,7 @@ function build_underlying_grid(gd, arch::Distributed, FT = Float64)
     end
 
     # 2. Build global grid from JLD2 arrays (THE FIX: uses pre-computed supergrid metrics)
-    global_grid = build_underlying_grid(gd, CPU(), FT)
+    global_grid = build_underlying_grid(gd, CPU(), FT; fold_topology)
     Nx, Ny, Nz = size(global_grid)
     Hx, Hy, Hz = global_grid.Hx, global_grid.Hy, global_grid.Hz
 
@@ -531,7 +540,7 @@ function build_underlying_grid(gd, arch::Distributed, FT = Float64)
     rx, ry = xrank + 1, yrank + 1
     global_fold_topology = topology(global_grid, 2)  # RightFaceFolded
     LY = insert_connected_topology(global_fold_topology, Ry, ry, Rx, rx)
-    LX = workers[1] == 1 ? Periodic : FullyConnected
+    LX = workers[1] == 1 ? Periodic : Connected
     ny = nylocal[yrank + 1]
     nx = nxlocal[xrank + 1]
     @info "build_underlying_grid(Distributed): rank ($xrank, $yrank) local (nx, ny, Nz) = ($nx, $ny, $Nz), " *

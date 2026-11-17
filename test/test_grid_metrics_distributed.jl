@@ -155,8 +155,9 @@ if serial_grid isa ImmersedBoundaryGrid && dist_grid isa ImmersedBoundaryGrid
     if hasproperty(serial_ib, :bottom_height) && hasproperty(dist_ib, :bottom_height)
         total_mismatches[] += compare_parent!(
             "bottom",
-            Array(parent(serial_ib.bottom_height.data)),
-            Array(parent(dist_ib.bottom_height.data)),
+            # 0.117 stores bottom_height as a plain OffsetArray (0.107: a Field); parent() handles both
+            Array(parent(serial_ib.bottom_height)),
+            Array(parent(dist_ib.bottom_height)),
         )
     end
 end
