@@ -334,5 +334,25 @@ function validate_age_field(model, grid, simulation, ADVECTION_SCHEME; label = "
     @info "Validation summary:" max_age_years = max_age_val / year mean_wet_age_years = mean(age_wet) / year max_surface_days = max_surface_age / day n_negative n_wet_cells = Nidx
     flush(stdout); flush(stderr)
 
+    # Fail loudly on an unstable run (after the diagnostics above are printed).
+    error_on_unphysical_age(age_wet; label)
+
+    return nothing
+end
+
+"""
+    error_on_unphysical_age(age_wet; label = "simulation", max_age = 10_000year)
+
+Throw if any wet-cell age (in seconds) is non-finite or exceeds `max_age` in
+magnitude. Unstable runs otherwise finish with exit status 0 and ages of
+1e11–1e80 yr (see docs/timestep_multiplier_VertImpAdv.md).
+"""
+function error_on_unphysical_age(age_wet; label = "simulation", max_age = 10_000year)
+    n_nonfinite = count(!isfinite, age_wet)
+    n_nonfinite > 0 && error("Unphysical age after $label: $n_nonfinite non-finite wet-cell values (unstable run?)")
+    max_abs_age = maximum(abs, age_wet)
+    max_abs_age > max_age && error(
+        "Unphysical age after $label: max |age| = $(max_abs_age / year) yr > $(max_age / year) yr (unstable run?)"
+    )
     return nothing
 end

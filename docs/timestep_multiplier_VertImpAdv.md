@@ -9,9 +9,9 @@ Branch `vertically_implicit_advection_test` (off `main`). Oceananigans fork
 
 ## Goal and idea
 
-Raise `TIMESTEP_MULT` (`Δt = M·Δt_base`) past the explicit stability walls
+Main goal: increase the time-step size to speed up simulations, by treating more terms implicitly. In practice we raise `TIMESTEP_MULT` (`Δt = M·Δt_base`) past the explicit stability walls
 found in the companion docs, ultimately at OM2-01 (capped at M=1–2 today).
-Oceananigans 0.117 adds `AdaptiveVerticallyImplicitDiscretization(; cfl)`
+This is doable beceause Oceananigans 0.117 adds `AdaptiveVerticallyImplicitDiscretization(; cfl)`
 (Shchepetkin 2015 / CROCO): per cell and step, with `α = |w| Δt/Δz`, where
 `α > cfl` only the capped `wᵉ = w·cfl/α` is advected explicitly and the rest
 goes first-order upwind into the vertically implicit tridiagonal solve already
@@ -161,13 +161,16 @@ scheme, see [OM2-01_upwind3_NK_solve.md](OM2-01_upwind3_NK_solve.md)); or
    at AB2 M ∈ {6, 12} and SRK3 M=18 with `ADVECTION_SCHEME=upwind3` (grid
    has GRID_HZ=4, fine). If VIA lifts a rung, NK at that rung vs the
    production SRK3-M=9 baseline, both TWs; build the TM with the flag off.
-3. **OM2-01 AB2-M=3 pair** (explicit vs VIA): if VIA holds, that is 3×
+3. **OM2-01 AB2-M=2 pair** (explicit vs VIA): if VIA holds, that is 2×
    fewer steps than production M=1 at ~1.1× step cost. ~1.7 h on 4 H200s
    per run — get the user's go-ahead. Use model-config defaults
    (`PARTITION=1x4`, LBS, gpuhopper; the `1x2` in
    [timestep_multiplier.md](timestep_multiplier.md#om2-01-δt--400-s-baseline)
    is historical). Only if that suggests a vertical component at M=2, try
    AB2-M=2 with `VIA_CFL=0.2`. Mind the NaN-hang caveat for distributed runs.
+
+4. **Double Check 0.107 → 0.117 is harmless**. Find the latest converged OM2-1 NK solve for the water age and re-run the same with the new 0.117 dep without VIA, and with VIA, and compare the converged mean age solutions.
+
 4. **Housekeeping**: make `validate_age_field` error on unphysical ages;
    remove the diagnostic `@info` in the distributed grid builder; the Qian
    OM2-01 wet count (351923295) is still unexercised on 0.117; merge the

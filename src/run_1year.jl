@@ -69,6 +69,17 @@ if INITIAL_AGE_LOCAL == "0"
         "serial"
     @info "1-year drift residual ($rank_label, per-rank)" vol_rms_drift_years max_drift_years mean_drift_years Nidx_local = length(drift_1D)
     flush(stdout); flush(stderr)
+
+    # Unstable runs must not exit 0. On a distributed run, abort all ranks
+    # explicitly: a plain error on one rank can leave the others hanging.
+    try
+        error_on_unphysical_age(drift_1D; label = "1-year ($rank_label)")
+    catch e
+        arch isa Distributed || rethrow()
+        @error "Aborting MPI job" exception = e
+        flush(stdout); flush(stderr)
+        MPI.Abort(MPI.COMM_WORLD, 1)
+    end
 else
     @info "Skipping drift residual print: INITIAL_AGE=$INITIAL_AGE_LOCAL ≠ 0 (drift = Φ(x_init) − x_init not yet supported here)"
     flush(stdout); flush(stderr)
