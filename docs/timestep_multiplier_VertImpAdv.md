@@ -11,7 +11,7 @@ Branch `vertically_implicit_advection_test` (off `main`). Oceananigans fork
 
 Main goal: increase the time-step size to speed up simulations, by treating more terms implicitly. In practice we raise `TIMESTEP_MULT` (`Δt = M·Δt_base`) past the explicit stability walls
 found in the companion docs, ultimately at OM2-01 (capped at M=1–2 today).
-This is doable beceause Oceananigans 0.117 adds `AdaptiveVerticallyImplicitDiscretization(; cfl)`
+This is doable because Oceananigans 0.117 adds `AdaptiveVerticallyImplicitDiscretization(; cfl)`
 (Shchepetkin 2015 / CROCO): per cell and step, with `α = |w| Δt/Δz`, where
 `α > cfl` only the capped `wᵉ = w·cfl/α` is advected explicitly and the rest
 goes first-order upwind into the vertically implicit tridiagonal solve already
@@ -55,10 +55,11 @@ vertical-CFL hot spots, so this lifts them at ~AB2 per-step cost.
 > 351532308 wet cells). The Qian value is not yet exercised on 0.117.
 
 > [!WARNING]
-> **`validate_age_field` lets unstable runs exit 0** (warns on
-> `max(age) > 1.1×t`, errors only on NaN/Inf; we saw 1e28–1e80 yr with exit
-> 0). Always read the `max(age)` column. Project policy says error above
-> 10,000 yr — not yet implemented (`src/shared_utils/simulation.jl`).
+> **Runs before `515dd01` exit 0 even when unstable** (we saw 1e28–1e80 yr
+> with exit 0), so read the `max(age)` column for those. Since `515dd01`,
+> `error_on_unphysical_age` (`src/shared_utils/simulation.jl`) fails any
+> 1-year run with a non-finite or > 10,000 yr wet-cell age (`MPI.Abort` on
+> distributed runs).
 
 ## Usage
 
@@ -84,6 +85,7 @@ prints `VERT_IMPLICIT_ADV = yes` and `AdaptiveVerticallyImplicitDiscretization(c
 | run1yr M=6 (9 h)  | ✗ blows up from t≈0.5 yr at (331, 160, 40) | ✓ max 1.54, mean 0.730 yr | 183177467 / 183177468 |
 | run1yr M=12 (18 h) | ✗ from t≈0.17 yr at (237, 140, 37) | ✗ identical onset | 184110554 / 184110555 |
 | NK M=4 baseline / NK VIA M=6 | Success, 5 Newton it., 67 Φ!, **12:05**, mean 789.9 yr | Success, 5 Newton it., 68 Φ!, **12:20**, mean 807.1 yr | 183182477 / 184110552 |
+| NK M=4, explicit / VIA | (same baseline) mean 789.9269 yr, 449 s | Success, 5 Newton it., 67 Φ!, mean 789.9267 yr, 591 s | 183182477 / 184450955 |
 | run1yrfast (no I/O) | M=4: 4.06 s | M=4: **6.22 s** (1.53× per step); M=6: 3.96 s | 184121042 / 045 / 046 |
 
 **Conclusions.** The premise holds: the explicit M=6 wall is a vertical hot
@@ -94,6 +96,33 @@ with explicit-M=4, and the NK forward map there is dominated by fixed per-call
 overhead anyway (5–6 s per Φ regardless of step count). M=12 is a horizontal /
 AB2 wall that VIA cannot touch (both runs fail identically). Mean periodic
 age shifts +2.2 % at M=6, the usual `3Δt` surface-relaxation effect.
+
+### OM2-1 — is 0.107 → 0.117 harmless? (NK, AB2-M=4, centered2, no VIA)
+
+Latest converged 0.107 solve of this config: job 171962525 (`OMEGA=all`); its
+solution survives as `…_DTx4/NK_Q2x2/newton_iterate_05.jld2` (the 0.117 rerun
+183182477 overwrote `age_Pardiso_Q2x2.jld2` and iterates 01–04 only). Inputs
+are unchanged between the two.
+
+| | 0.107 (171962525) | 0.117 (183182477) | 0.117 + VIA (184450955) |
+|---|---|---|---|
+| Newton it. / Φ! calls | 6 G! / 68 | 5 G! / 67 | 5 G! / 67 |
+| volume-weighted mean age | 790.0067 yr | 789.9269 yr | 789.9267 yr |
+| max age | 2370.8 yr | 2331.9 yr | — |
+
+Cell-by-cell, 0.117 − 0.107 (unweighted, 2,707,869 wet cells): mean −0.06 yr,
+rms 0.86 yr, median relative difference 1e-4, **but max 44 yr**: 9,721 cells
+(0.36 %) differ by > 5 yr, 97 % of them younger on 0.117, concentrated at
+deep levels k = 5–14 in ~3,100 columns (e.g. (236, 229, 9): 807 → 763 yr;
+the max-age pocket (57–59, 210–211, 9): 2371 → 2332 yr). NK tolerance is
+1e-3 yr, so this is a real, systematic difference in the forward model, not
+solver noise. **Cause not identified.** VIA on top of 0.117 at M=4 changes
+the mean by 2e-4 yr (it is essentially inert at M=4 on OM2-1).
+
+Verdict: harmless for global metrics (mean age 0.01 %), not bit-harmless for
+deep isolated basins (up to 5 %). To attribute it, compare a single tracer
+tendency (or one `Φ!` from the same `x`) between `main`/0.107 and this
+branch, restricted to those cells.
 
 ### OM2-025 — 1968-1977, totaltransport/wparent/mkappaV, 1x2_LBS H200
 
@@ -108,7 +137,7 @@ age shifts +2.2 % at M=6, the usual `3Δt` surface-relaxation effect.
 
 | Integrator | `M` | Δt | explicit | VIA | sim wall expl / VIA | Jobs |
 |---|---|---|---|---|---|---|
-| AB2  | 4  | 2 h | ✗ 2e11 / 8e43 yr | **✓ max 2.3 / 3.2 yr, mean 0.63 / 0.67** | 2.5 / 7.5 min (VIA outlier, unexplained) | 184250902 / 903 |
+| AB2  | 4  | 2 h | ✗ 2e11 / 8e43 yr | **✓ max 2.3 / 3.2 yr, mean 0.63 / 0.67** | 2.51 / 2.94 min (+17 %; rerun 184278168, identical drift — the first VIA run's 7.5 min was a node outlier) | 184250902 / 903 |
 | AB2  | 6  | 3 h | ✗ Inf | ✗ 6e23 / 5e18 yr | 2.42 / 2.63 min (+9 %) | 184250905 / 908 |
 | SRK3 | 18 | 9 h | ✗ Inf | ✗ rank 0 max 2413 yr, rank 1 6e8 yr | 2.28 / 2.52 min (+10 %) | 184250922 / 923 |
 
@@ -121,7 +150,18 @@ cell hosts the vertical maximum). Per-step VIA overhead at this size is only
 the explicit SRK3-M=9 production setting (1948 steps × 3 stages) or
 SRK3-M=12. **With centered2 there is no net speedup from VIA at OM2-025.**
 
-## Next steps (for whoever picks this up)
+**upwind3 pairs** (same setup, `ADVECTION_SCHEME=upwind3`; all six stopped by
+the new unphysical-age check, exit 1):
+
+| Integrator | `M` | explicit | VIA | Jobs |
+|---|---|---|---|---|
+| AB2  | 6  | ✗ NaN at iter 2700 (t ≈ 0.92 yr) | ✗ completes; rank 0 max 15 yr, rank 1 6e39 yr | 184450956 / 958 |
+| AB2  | 12 | ✗ NaN at iter 800 | ✗ NaN at iter 900 | 184450960 / 961 |
+| SRK3 | 18 | ✗ NaN at iter 900 (t ≈ 0.9 yr) | ✗ completes; rank 0 max 1.09 yr (stable), rank 1 2e8 yr | 184450962 / 964 |
+
+VIA delays every blow-up and keeps rank 0 clean, but lifts no rung: upwind3
+does not remove the horizontal wall at these `M` on OM2-025. The upwind3
+explicit wall itself (AB2 M ≤ 4, SRK3 M = 9–12) was not located here.
 
 ### OM2-01 — probe only (1968-1977, cycle4, serial CPU)
 
@@ -134,47 +174,54 @@ the first rung where VIA acts; explicit AB2-M=3 failed and SRK3-M=3 passed.
 The job also exercised the `WET_CELLS_EXPECTED=351532308` guard on the
 0.117 serial grid: passed.
 
+Where job 169631164 (centered2 AB2-M=2, 1x4_LBS) blew up: ranks 1 and 2
+(j = 488–1779, 8e49 / 4e73 yr) — the mid-latitude bands. Rank 3
+(j = 1780–2700), which holds the Barents worst-α face (j = 2614), stayed
+clean (max 2.8 yr), as did rank 0. So that wall is not at the vertical hot
+spot. Caveat: stability depends on the summed Courant number over all three
+directions, so a cap below the local α (e.g. `VIA_CFL=0.25`) could still
+help where vertical is a large share — untested.
+
+### OM2-01 — upwind3 (the NK production scheme), AB2, 1x4_LBS
+
+Production is `cgridtransports_wparent_upwind3_AB2`, M=1 (400 s), ~one
+Newton iteration per 48 h job
+([OM2-01_upwind3_NK_solve.md](OM2-01_upwind3_NK_solve.md)), so each rung of
+`M` is worth a lot. No standalone upwind3 run at M > 1 existed. Submitted
+(results to be filled in):
+
+| `M` | explicit | VIA | Jobs |
+|---|---|---|---|
+| 2 (13 min) | pending | pending, `VIA_CFL=0.25` (0.5 is inert at M=2) | OM201_JOBS_M2 |
+| 3 (20 min) | pending | pending, `VIA_CFL=0.5` | OM201_JOBS_M3 |
+
 ## Where this leaves the idea
 
 On every grid VIA does exactly what it promises — it removes the one rung
 of wall caused by a vertical hot spot (OM2-1 AB2 M=4→6, OM2-025 AB2
-M≤3→4) — and converges identically in NK. It does not pay, for three
-reasons: (1) the next rung up is always a horizontal / integrator wall for
-centered2 (OM2-1 M=12, OM2-025 AB2-M=6 and SRK3-M=18), so Δt cannot be
-pushed far enough; (2) the per-step overhead is 1.5× on OM2-1 (fixed
-per-step cost, see below) and ~10 % on OM2-025; (3) at OM2-01 the scheme is
-inert at M=2 with cfl = 0.5. Two routes could still make it pay: pairing it
-with **upwind3/WENO5**, whose diffusion lifts the horizontal wall so the
-vertical cap becomes binding again (upwind3 is already the OM2-01 NK
-scheme, see [OM2-01_upwind3_NK_solve.md](OM2-01_upwind3_NK_solve.md)); or
-**OM2-01 AB2-M=3**, if that wall turns out vertical.
+M≤3→4) — and converges identically in NK. It has not paid so far, because:
+(1) the next rung up is always a horizontal / integrator wall (OM2-1 M=12,
+OM2-025 AB2-M=6 and SRK3-M=18, **for upwind3 as well as centered2**);
+(2) the per-step overhead is 1.5× on OM2-1 and 10–17 % on OM2-025;
+(3) at OM2-01 the scheme is inert at M=2 with cfl = 0.5, and the centered2
+M=2 blow-up is in the mid-latitude ranks, not at the vertical hot spot.
+The remaining open question is the one that matters for production:
+**OM2-01 upwind3**, where the explicit wall above M=1 has never been
+measured (pairs submitted, see above).
 
 ## Next steps (for whoever picks this up)
 
-1. **Read the AB2-M=4 VIA rerun** (184278168, OM2-025). The first run took
-   7.5 min vs 2.5 min explicit, inconsistent with the ~10 % overhead at
-   M=6/18. If the 3× repeats, profile (`JOB_CHAIN=run1yrncu`); the OM2-1
-   1.5× vs OM2-025 10 % mismatch already says the overhead is a fixed
-   per-step cost (extra launches or a sync), not per-cell arithmetic — the
-   tridiagonal solve itself is value-independent.
-2. **upwind3 + VIA on OM2-025** (cheapest route with a real chance): pairs
-   at AB2 M ∈ {6, 12} and SRK3 M=18 with `ADVECTION_SCHEME=upwind3` (grid
-   has GRID_HZ=4, fine). If VIA lifts a rung, NK at that rung vs the
-   production SRK3-M=9 baseline, both TWs; build the TM with the flag off.
-3. **OM2-01 AB2-M=2 pair** (explicit vs VIA): if VIA holds, that is 2×
-   fewer steps than production M=1 at ~1.1× step cost. ~1.7 h on 4 H200s
-   per run — get the user's go-ahead. Use model-config defaults
-   (`PARTITION=1x4`, LBS, gpuhopper; the `1x2` in
-   [timestep_multiplier.md](timestep_multiplier.md#om2-01-δt--400-s-baseline)
-   is historical). Only if that suggests a vertical component at M=2, try
-   AB2-M=2 with `VIA_CFL=0.2`. Mind the NaN-hang caveat for distributed runs.
-
-4. **Double Check 0.107 → 0.117 is harmless**. Find the latest converged OM2-1 NK solve for the water age and re-run the same with the new 0.117 dep without VIA, and with VIA, and compare the converged mean age solutions.
-
-4. **Housekeeping**: make `validate_age_field` error on unphysical ages;
-   remove the diagnostic `@info` in the distributed grid builder; the Qian
-   OM2-01 wet count (351923295) is still unexercised on 0.117; merge the
-   0.117 fixes to `main` only together with the Manifest bump.
+1. **Read the OM2-01 upwind3 pairs** (table above). If explicit M=2 is
+   already stable, production can go to M=2 without VIA; if only a VIA run
+   is stable, run NK with the flag at that rung (TM built with the flag off).
+2. **Attribute the 0.107 → 0.117 deep-pocket difference** (up to 44 yr in
+   0.36 % of OM2-1 cells) before merging the Manifest bump to `main`.
+3. **Locate the upwind3 explicit wall on OM2-025** (AB2 M ∈ {3, 4},
+   SRK3 M ∈ {9, 12}) only if OM2-01 shows VIA helping.
+4. **Housekeeping**: the Qian OM2-01 wet count (351923295) is still
+   unexercised on 0.117; merge the 0.117 fixes to `main` only together with
+   the Manifest bump. (Done in `515dd01`: unphysical-age error; diagnostic
+   `@info` removed.)
 
 ## Log (condensed)
 
@@ -187,3 +234,7 @@ scheme, see [OM2-01_upwind3_NK_solve.md](OM2-01_upwind3_NK_solve.md)); or
 - 2026-11-16/17 — OM2-1 NK VIA M=6: converges, no wall gain; per-step cost
   1.5×. OM2-025: probe, TMbuild, distributed-loader fixes (`6f04de6`,
   `f179c5b`, gridmetrics PASS 184250558), standalone pairs queued.
+- 2026-11-18 — AB2-M=4 VIA rerun: +17 %, outlier explained. 0.107 vs 0.117
+  NK compared (mean 0.01 %, deep pockets up to 44 yr). `515dd01`
+  unphysical-age error. OM2-025 upwind3 pairs: no rung lifted. OM2-01
+  upwind3 AB2 pairs submitted.
