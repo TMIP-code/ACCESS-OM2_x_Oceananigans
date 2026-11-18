@@ -192,8 +192,8 @@ Newton iteration per 48 h job
 
 | `M` | explicit | VIA | Jobs |
 |---|---|---|---|
-| 2 (13 min) | pending | pending, `VIA_CFL=0.25` (0.5 is inert at M=2) | OM201_JOBS_M2 |
-| 3 (20 min) | pending | pending, `VIA_CFL=0.5` | OM201_JOBS_M3 |
+| 2 (13 min) | pending | pending, `VIA_CFL=0.25` (0.5 is inert at M=2) | 184515927 / 929 |
+| 3 (20 min) | pending | pending, `VIA_CFL=0.5` | 184515930 / 931 |
 
 ## Where this leaves the idea
 
