@@ -17,10 +17,10 @@ upwind3**, the production NK scheme, in standalone 1-year runs:
 | OM2-1 (centered2) | one rung only (AB2 M=4 → 6) | **none** — a VIA step costs 1.5× |
 | OM2-025 (centered2, upwind3) | one rung only with centered2 (AB2 M≤3 → 4), none with upwind3 | **none** — still slower than explicit SRK3 M=9 |
 | OM2-01 (centered2) | not tested; inert at M=2 with the default cap | — |
-| **OM2-01 (upwind3, AB2)** | **yes: M=1 → M=3** (explicit fails at M=2 and M=3) | **≈ 2× per simulated year** (estimate, see below) |
+| **OM2-01 (upwind3, AB2)** | **yes: M=1 → M=3** (explicit fails at M=2 and M=3; VIA fails at M=6 and M=9) | **≈ 2× per simulated year** (estimate, see below) |
 
-Not yet shown: that the OM2-01 gain carries over to the NK solve, and where
-the VIA wall is above M=3.
+M=3 is the VIA wall there (M=4 is not a valid multiplier). Not yet shown:
+that the gain carries over to the NK solve.
 
 ## Goal and idea
 
@@ -100,6 +100,8 @@ All runs: 1968-1977, wparent, monthly κV. ✓ = stable 1-year run, ✗ = blew u
 |---|---|---|---|---|
 | 2 (13 min) | ✗ 2e39 yr on rank 1 | ✓ max 1.6 yr, `VIA_CFL=0.25` (0.5 is inert at M=2) | 29.3 / 41.8 min | 184515927 / 929 |
 | 3 (20 min) | ✗ NaN at t ≈ 0.8 yr | ✓ max 1.6 yr, `VIA_CFL=0.5` | — / 29.7 min | 184515930 / 931 |
+| 6 (40 min) | not run (fails at M=2, 3) | ✗ NaN at t ≈ 0.18 yr, first on rank 3 | — | — / 184586686 |
+| 9 (1 h) | not run | ✗ NaN at t ≈ 0.13 yr, first on rank 3 | — | — / 184587459 |
 
 - Stable ranks agree between explicit and VIA to ~1e-8 yr, so VIA changes
   nothing where it is not needed.
@@ -153,11 +155,11 @@ The cause was not traced.
 
 OM2-01 runs cost ~250 SU each on 4 H200s — get the user's go-ahead.
 
-1. **Find the VIA wall at OM2-01 upwind3**: VIA at AB2-M=6 (40 min; M=4 is
-   not a valid divisor). Explicit M=1 once, for a measured baseline.
-2. **NK at OM2-01 with VIA at the best stable rung** (TM built with the flag
-   off), against the M=1 production solve in
+1. **NK at OM2-01 with VIA at AB2-M=3** (TM built with the flag off),
+   against the M=1 production solve in
    [OM2-01_upwind3_NK_solve.md](OM2-01_upwind3_NK_solve.md).
+2. **Explicit M=1 standalone run once**, to replace the estimated baseline
+   behind the ≈ 2× figure.
 3. **Housekeeping**: the Qian OM2-01 wet count (351923295) is still
    unexercised on 0.117; merge the 0.117 fixes to `main` only together with
    the Manifest bump.
@@ -176,3 +178,5 @@ OM2-01 runs cost ~250 SU each on 4 H200s — get the user's go-ahead.
 - 2026-11-18/19 — Unphysical-age error (`515dd01`). 0.107 vs 0.117 ages
   compared and accepted. OM2-025 upwind3 pairs: no rung lifted. OM2-01
   upwind3 pairs: VIA stable at M=2 and M=3, explicit unstable.
+- 2026-11-19/20 — OM2-01 upwind3 VIA at M=6 and M=9: both unstable, so
+  M=3 is the VIA wall.
