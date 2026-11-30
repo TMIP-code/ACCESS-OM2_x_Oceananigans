@@ -158,8 +158,12 @@ The cause was not traced.
 
 OM2-01 runs cost ~250 SU each on 4 H200s — get the user's go-ahead.
 
-1. **NK at OM2-01 with VIA at AB2-M=3** (TM built with the flag off),
-   against the M=1 production solve in
+1. **NK at OM2-01 with VIA at AB2-M=3: submitted, job 185566980** (48 h,
+   `INITIAL_AGE=0`, preconditioner = the production upwind1 `avg` matrix via
+   explicit `TM_MODEL_CONFIG`; restart with `INITIAL_AGE=latest` on a
+   walltime kill). Production took 110 Φ calls at 67 min over three jobs;
+   expect ≈ 34 min per call here. Compare call time, call count and the
+   converged age against the M=1 production solve in
    [OM2-01_upwind3_NK_solve.md](OM2-01_upwind3_NK_solve.md).
 2. **Explicit M=1 standalone run once**, to replace the estimated baseline
    behind the ≈ 2× figure.
