@@ -101,10 +101,13 @@ All runs: 1968-1977, wparent, monthly κV. ✓ = stable 1-year run, ✗ = blew u
 | 2 (13 min) | ✗ 2e39 yr on rank 1 | ✓ max 1.6 yr, `VIA_CFL=0.25` (0.5 is inert at M=2) | 29.3 / 41.8 min | 184515927 / 929 |
 | 3 (20 min) | ✗ NaN at t ≈ 0.8 yr | ✓ max 1.6 yr, `VIA_CFL=0.5` | — / 29.7 min | 184515930 / 931 |
 | 6 (40 min) | not run (fails at M=2, 3) | ✗ NaN at t ≈ 0.18 yr, first on rank 3 | — | — / 184586686 |
+| 6 (40 min) | not run | ✗ `VIA_CFL=0.25`: completes, 6e280 yr on rank 3 | — / 17.1 min | — / 184685081 |
 | 9 (1 h) | not run | ✗ NaN at t ≈ 0.13 yr, first on rank 3 | — | — / 184587459 |
 
 - Stable ranks agree between explicit and VIA to ~1e-8 yr, so VIA changes
   nothing where it is not needed.
+- M=6 fails on rank 3 (northernmost band) at both caps; halving the cap
+  only delays it, so that wall is probably not vertical.
 - A VIA step costs ~1.5× an explicit step here. Explicit M=1 was not rerun;
   scaling the explicit M=2 step cost gives ≈ 58 min per simulated year, so
   **VIA M=3 (29.7 min) is ≈ 2× faster** and VIA M=2 at cap 0.25 ≈ 1.4×.
@@ -180,3 +183,4 @@ OM2-01 runs cost ~250 SU each on 4 H200s — get the user's go-ahead.
   upwind3 pairs: VIA stable at M=2 and M=3, explicit unstable.
 - 2026-11-19/20 — OM2-01 upwind3 VIA at M=6 and M=9: both unstable, so
   M=3 is the VIA wall.
+- 2026-11-20 — OM2-01 upwind3 VIA M=6 with `VIA_CFL=0.25`: still unstable.
