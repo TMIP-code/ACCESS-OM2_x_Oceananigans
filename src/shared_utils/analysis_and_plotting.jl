@@ -181,6 +181,8 @@ function plot_age_diagnostics(
         target_k_indices = Int[],
         colorbar_label = "Age (years)",
         title_prefix = label,
+        px_per_unit = 2,
+        file_suffix = "",
     )
     mkpath(output_dir)
 
@@ -234,9 +236,9 @@ function plot_age_diagnostics(
         ylims!(ax, maximum(depth_vals), 0)
         Colorbar(fig[1, 2], cf; label = colorbar_label)
 
-        outputfile = joinpath(output_dir, "$(label)_zonal_avg_$(basin_name).png")
+        outputfile = joinpath(output_dir, "$(label)_zonal_avg_$(basin_name)$(file_suffix).png")
         @info "Saving $outputfile"
-        save(outputfile, fig)
+        save(outputfile, fig; px_per_unit)
     end
 
     # ── Horizontal slices (lon/lat maps via plotmap!) ────────────────────
@@ -266,9 +268,9 @@ function plot_age_diagnostics(
         add_coastlines!(ax)
         Colorbar(fig[1, 2], hm; label = colorbar_label)
 
-        outputfile = joinpath(output_dir, "$(label)_slice_$(file_tag).png")
+        outputfile = joinpath(output_dir, "$(label)_slice_$(file_tag)$(file_suffix).png")
         @info "Saving $outputfile"
-        save(outputfile, fig)
+        save(outputfile, fig; px_per_unit)
     end
 
     @info "Age diagnostic plots saved to $output_dir"
@@ -297,6 +299,8 @@ function plot_basin_zonal_panel(
         colormap = cgrad(:viridis, length(levels) - 1, categorical = true),
         colorbar_label = "Age (years)",
         title_prefix = label,
+        px_per_unit = 2,
+        file_suffix = "",
         lat_pad = 5,
     )
     mkpath(output_dir)
@@ -392,9 +396,9 @@ function plot_basin_zonal_panel(
         fontsize = 16, tellwidth = false,
     )
 
-    outputfile = joinpath(output_dir, "$(label)_zonal_avg_basins.png")
+    outputfile = joinpath(output_dir, "$(label)_zonal_avg_basins$(file_suffix).png")
     @info "Saving $outputfile"
-    save(outputfile, fig)
+    save(outputfile, fig; px_per_unit)
     flush(stdout); flush(stderr)
     return outputfile
 end

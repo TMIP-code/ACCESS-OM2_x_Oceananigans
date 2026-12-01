@@ -74,6 +74,8 @@ W_FORMULATION=${W_FORMULATION:-wprescribed}             # wdiagnosed | wprescrib
 PRESCRIBED_W_SOURCE=${PRESCRIBED_W_SOURCE:-parent}      # diagnosed | parent (only when W_FORMULATION=wprescribed)
 ADVECTION_SCHEME=${ADVECTION_SCHEME:-centered2}         # centered2 | weno3 | weno5 | upwind1 | upwind3
 TIMESTEPPER=${TIMESTEPPER:-AB2}                         # AB2 | SRK2 | SRK3 | SRK4 | SRK5
+PX_PER_UNIT=${PX_PER_UNIT:-2}                           # PNG pixels per figure unit for the plotNK / plotventilation figures (2 = CairoMakie default; 4 doubles the resolution and tags filenames _px4)
+PLOT_ANIMATIONS=${PLOT_ANIMATIONS:-yes}                 # yes | no — "no" skips the MP4 animations in plot_periodic_1year_age.jl (PNGs only; hours faster at OM2-01)
 PLOT_TS=${PLOT_TS:-no}                                  # yes | no — opt-in T/S surface animations in plot_standardrun_age.jl
 TRACE_SOLVER_HISTORY=${TRACE_SOLVER_HISTORY:-yes}       # yes | no — save Newton iterates xₙ as newton_iterate_NN.jld2 (use INITIAL_AGE=latest to restart)
 JVP_METHOD=${JVP_METHOD:-exact}                         # exact | fd — Jacobian-vector product method for NK
@@ -214,7 +216,7 @@ if [ -z "$TM_MODEL_CONFIG" ]; then
     [ "$_tm_mc" != "$MODEL_CONFIG" ] && TM_MODEL_CONFIG="$_tm_mc"
     unset _tm_mc
 fi
-export PARENT_MODEL VELOCITY_SOURCE W_FORMULATION PRESCRIBED_W_SOURCE ADVECTION_SCHEME TIMESTEPPER TIMESTEP_MULT PLOT_TS TRACE_SOLVER_HISTORY MODEL_CONFIG
+export PARENT_MODEL VELOCITY_SOURCE W_FORMULATION PRESCRIBED_W_SOURCE ADVECTION_SCHEME TIMESTEPPER TIMESTEP_MULT PLOT_TS PX_PER_UNIT PLOT_ANIMATIONS TRACE_SOLVER_HISTORY MODEL_CONFIG
 export VERT_IMPLICIT_ADV VIA_CFL VIA_TAG
 # Wet-cell guard (per model_configs/*.sh; empty = not validated for this model → skipped)
 WET_CELLS_EXPECTED=${WET_CELLS_EXPECTED-}
@@ -237,6 +239,8 @@ echo "ADVECTION_SCHEME=$ADVECTION_SCHEME"
 echo "TIMESTEPPER=$TIMESTEPPER"
 echo "TIMESTEP_MULT=$TIMESTEP_MULT"
 echo "PLOT_TS=$PLOT_TS"
+echo "PX_PER_UNIT=$PX_PER_UNIT"
+echo "PLOT_ANIMATIONS=$PLOT_ANIMATIONS"
 echo "TRACE_SOLVER_HISTORY=$TRACE_SOLVER_HISTORY"
 # echo "AA_M=$AA_M"
 # echo "NLSAA_BETA=$NLSAA_BETA"

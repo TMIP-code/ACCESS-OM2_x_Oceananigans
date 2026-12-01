@@ -533,10 +533,14 @@ resize_to_layout!(fig)
 ################################################################################
 
 tw_suffix = two_windows ? "" : two_experiments ? "_expdiff_$(TW1)" : "_$(TW1)"
-outputfile = joinpath(plot_dir, "$(calV_tag)_$(leg_tag)$(tw_suffix)$(omega_suffix).png")
+# PNG resolution: pixels per figure unit (2 = CairoMakie default). Non-default
+# values tag the filename (e.g. `_px4`) so the standard PNG is kept.
+px_per_unit = parse(Float64, get(ENV, "PX_PER_UNIT", "2"))
+px_suffix = px_per_unit == 2 ? "" : "_px$(isinteger(px_per_unit) ? Int(px_per_unit) : px_per_unit)"
+outputfile = joinpath(plot_dir, "$(calV_tag)_$(leg_tag)$(tw_suffix)$(omega_suffix)$(px_suffix).png")
 @info "Saving $outputfile"
 flush(stdout); flush(stderr)
-save(outputfile, fig)
+save(outputfile, fig; px_per_unit)
 
 @info "plot_ventilation.jl complete"
 flush(stdout); flush(stderr)

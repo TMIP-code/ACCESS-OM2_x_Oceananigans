@@ -148,6 +148,13 @@ mkpath(plot_dir)
 
 colorrange = (0, 2000)
 levels = 0:100:2000
+
+# PNG resolution: pixels per figure unit (2 = CairoMakie default). Non-default
+# values tag the filenames (e.g. `_px4`) so the standard PNGs are kept.
+px_per_unit = parse(Float64, get(ENV, "PX_PER_UNIT", "2"))
+file_suffix = px_per_unit == 2 ? "" : "_px$(isinteger(px_per_unit) ? Int(px_per_unit) : px_per_unit)"
+PLOT_ANIMATIONS = lowercase(get(ENV, "PLOT_ANIMATIONS", "yes")) == "yes"
+@info "PNG px_per_unit = $px_per_unit (file suffix '$file_suffix'); animations: $PLOT_ANIMATIONS"
 colormap = cgrad(:viridis, length(levels) - 1, categorical = true)
 
 @info "Colorrange for all plots: $colorrange years"
@@ -197,21 +204,25 @@ label = "$(age_base)_periodic_mean_$(ADVECTION_SCHEME)$(omega_suffix)"
 @info "Generating averaged diagnostic plots"
 flush(stdout); flush(stderr)
 
-plot_age_diagnostics(age_buf, grid, wet3D, vol_3D, plot_dir, label; colorrange, levels)
+plot_age_diagnostics(age_buf, grid, wet3D, vol_3D, plot_dir, label; colorrange, levels, px_per_unit, file_suffix)
 
 # Combined 1×3 basin zonal-average panel (ATL/PAC/IND), width ∝ latitude extent.
-plot_basin_zonal_panel(age_buf, grid, wet3D, vol_3D, plot_dir, label; colorrange, levels)
+plot_basin_zonal_panel(age_buf, grid, wet3D, vol_3D, plot_dir, label; colorrange, levels, px_per_unit, file_suffix)
 
 ################################################################################
 # Smooth animations (10 MP4 files)
 ################################################################################
 
-@info "Generating smooth animations (144 frames @ 24 fps, 6s per video)"
-flush(stdout); flush(stderr)
+if PLOT_ANIMATIONS
+    @info "Generating smooth animations (144 frames @ 24 fps, 6s per video)"
+    flush(stdout); flush(stderr)
 
-anim_prefix = "$(age_base)_periodic_$(ADVECTION_SCHEME)$(omega_suffix)"
-animate_zonal_averages(age_fts, grid, wet3D, vol_3D, plot_dir, anim_prefix; colorrange, levels, colormap, tracer_title)
-animate_depth_slices(age_fts, grid, wet3D, plot_dir, anim_prefix; colorrange, levels, colormap, tracer_title)
+    anim_prefix = "$(age_base)_periodic_$(ADVECTION_SCHEME)$(omega_suffix)"
+    animate_zonal_averages(age_fts, grid, wet3D, vol_3D, plot_dir, anim_prefix; colorrange, levels, colormap, tracer_title)
+    animate_depth_slices(age_fts, grid, wet3D, plot_dir, anim_prefix; colorrange, levels, colormap, tracer_title)
+else
+    @info "PLOT_ANIMATIONS=no — skipping the MP4 animations"
+end
 
-@info "plot_periodic_1year_age.jl complete — 10 averaged PNGs + 10 animations saved to $plot_dir"
+@info "plot_periodic_1year_age.jl complete — PNGs$(PLOT_ANIMATIONS ? " + animations" : "") saved to $plot_dir"
 flush(stdout); flush(stderr)
