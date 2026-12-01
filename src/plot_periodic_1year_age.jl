@@ -120,7 +120,11 @@ flush(stdout); flush(stderr)
 # InMemory(2): keep only 2 snapshots resident (was the default InMemory(), i.e.
 # all 25 ≈ 160 GB at OM2-01); 2 is the minimum for `Time` interpolation in the
 # animations. Changed after commit a93b4df; revert here if snapshot access misbehaves.
-age_fts = FieldTimeSeries(output_filepath, "age"; backend = InMemory(2))
+# Pass the grid loaded above (and no BCs — only interiors are read) instead of
+# deserialising the ones stored in the file: files written under an older
+# Oceananigans fail to reconstruct their tripolar grid on ≥ 0.117
+# (`KeyError: key "grid" not found` in `reconstruct_legacy_grid`).
+age_fts = FieldTimeSeries(output_filepath, "age"; grid, boundary_conditions = nothing, backend = InMemory(2))
 n_times = length(age_fts.times)
 @info "Found $n_times output timesteps"
 flush(stdout); flush(stderr)
