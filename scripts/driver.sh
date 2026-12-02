@@ -722,10 +722,17 @@ if has_step ventmovie; then
     [ -n "${VENTMOVIE_QUEUE:-}" ] && ventmovie_overrides+=(--queue "$VENTMOVIE_QUEUE")
     [ -n "${VENTMOVIE_NCPUS:-}" ] && ventmovie_overrides+=(--ncpus "$VENTMOVIE_NCPUS")
     [ -n "${VENTMOVIE_MEM:-}" ] && ventmovie_overrides+=(--mem "$VENTMOVIE_MEM")
+    # VENT_LEVELS_P=p fixes the colour levels to [0, p, 3p, 10p, 30p, 100p]
+    # (default: auto-picked from the data max); VENT_N_FRAMES / VENT_FRAMERATE
+    # override the 144 frames @ 24 fps.
+    ventmovie_vars="LINEAR_SOLVER=${LINEAR_SOLVER},LUMP_AND_SPRAY=${LUMP_AND_SPRAY},PARTITION=${PARTITION}"
+    [ -n "${VENT_LEVELS_P:-}" ] && ventmovie_vars+=",VENT_LEVELS_P=${VENT_LEVELS_P}"
+    [ -n "${VENT_N_FRAMES:-}" ] && ventmovie_vars+=",VENT_N_FRAMES=${VENT_N_FRAMES}"
+    [ -n "${VENT_FRAMERATE:-}" ] && ventmovie_vars+=",VENT_FRAMERATE=${VENT_FRAMERATE}"
     submit_job ventmovie "${WALLTIME_VENTMOVIE:-01:00:00}" \
         scripts/plotting/animate_ventilation.sh \
         --deps "${COMBINE1YR_CONST:-${RUNNK_CONST:-${NK_CONST:-}}}" "${ventmovie_overrides[@]}" \
-        --vars "LINEAR_SOLVER=${LINEAR_SOLVER},LUMP_AND_SPRAY=${LUMP_AND_SPRAY},PARTITION=${PARTITION}" > /dev/null
+        --vars "$ventmovie_vars" > /dev/null
 fi
 
 has_step plot1yr && \

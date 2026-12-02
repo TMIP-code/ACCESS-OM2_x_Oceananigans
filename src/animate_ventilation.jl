@@ -140,7 +140,10 @@ flush(stdout); flush(stderr)
 # InMemory(2): keep only 2 snapshots resident (was the default InMemory(), i.e.
 # all 25 ≈ 160 GB at OM2-01); 2 is the minimum for `Time` interpolation.
 # Changed after commit a93b4df; revert here if snapshot access misbehaves.
-age_fts = FieldTimeSeries(fts_file, "age"; backend = InMemory(2))
+# Pass the grid loaded above (and no BCs — only interiors are read): files
+# written under an older Oceananigans fail to reconstruct their serialized
+# tripolar grid on ≥ 0.117.
+age_fts = FieldTimeSeries(fts_file, "age"; grid, boundary_conditions = nothing, backend = InMemory(2))
 n_times = length(age_fts.times)
 @info "Found $n_times snapshots; stop_time = $(age_fts.times[end]) s"
 
