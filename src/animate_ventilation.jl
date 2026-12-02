@@ -213,6 +213,37 @@ user_p = (haskey(ENV, "VENT_LEVELS_P") && !isempty(ENV["VENT_LEVELS_P"])) ?
 levels_mean = pick_levels(maxv; user_p)
 @info "Movie levels = $levels_mean  (data max ≈ $maxv)"
 
+################################################################################
+# Zonal integral — bin (calV * Az) into 1° latitude bands (same definition as
+# plot_ventilation.jl): calV is % v_tot per 1e14 m², so the sum over a 1° band
+# of calV · Az / 1e14 is in % v_tot / °lat.
+################################################################################
+
+const DLAT = 1.0
+const LAT_BIN_EDGES = collect((-90.0):DLAT:90.0)
+const LAT_BIN_CENTRES = LAT_BIN_EDGES[1:(end - 1)] .+ DLAT / 2
+lat2D = gridmetrics.lat
+
+function zonal_integral(calV, Az, lat2D)
+    Nb = length(LAT_BIN_CENTRES)
+    z = zeros(Float64, Nb)
+    @inbounds for j in axes(calV, 2), i in axes(calV, 1)
+        v = calV[i, j]
+        isfinite(v) || continue
+        b = Int(floor((lat2D[i, j] + 90) / DLAT)) + 1
+        (b < 1 || b > Nb) && continue
+        z[b] += v * Az[i, j] / 1.0e14
+    end
+    return z
+end
+
+# Fixed x-range for the zonal panel: frames are linear interpolations of the
+# snapshots and the zonal integral is linear, so the snapshot max bounds them.
+zint_max = maximum(1:(n_times - 1)) do n
+    return maximum(zonal_integral(calV_from_age_surf(surf_snap[n]), Az_surf, lat2D))
+end
+@info "Zonal-integral max over snapshots ≈ $zint_max % v_tot / °lat"
+
 cm_mean = cgrad(withwhitelow(Makie.ColorSchemes.Oranges), length(levels_mean); categorical = true)
 highclip_mean = cm_mean[end]
 cm_mean = cgrad(collect(cm_mean[1:(end - 1)]); categorical = true)
@@ -244,8 +275,9 @@ ax = Axis(
 )
 
 age_surf_0 = lerp_snapshots(surf_snap, age_fts.times, frame_times[1])
+calV_0 = calV_from_age_surf(age_surf_0)
 plt = plotmap!(
-    ax, calV_from_age_surf(age_surf_0), gridmetrics;
+    ax, calV_0, gridmetrics;
     colorrange = extrema(levels_mean),
     colormap = cm_mean,
     highclip = highclip_mean,
@@ -266,7 +298,23 @@ Colorbar(
     vertical = true, flipaxis = false,
     height = Relative(0.8),
 )
-# Fit the figure to the fixed-size map, rounded up to even pixel dimensions
+# Zonal-integral side panel (shares the map's latitude axis), as in the static
+# figure; 0.28 × map width is the Pasquier 2024 template ratio.
+ax_zonal = Axis(
+    fig[1, 3];
+    width = 270, height = 480,
+    title = "zonal integral",
+    xgridvisible = false, ygridvisible = false,
+    yticks = (yticks_map, latticklabel.(yticks_map)),
+    xlabel = rich("% v", subscript("tot"), " / °lat"),
+)
+zint_obs = Observable(zonal_integral(calV_0, Az_surf, lat2D))
+lines!(ax_zonal, zint_obs, LAT_BIN_CENTRES; color = :black, linewidth = 2)
+xlims!(ax_zonal, (0, 1.05 * zint_max))
+ylims!(ax_zonal, (-90, 90))
+hideydecorations!(ax_zonal; ticks = false, grid = false)
+
+# Fit the figure to the fixed-size panels, rounded up to even pixel dimensions
 # (required by the H.264 encoder).
 resize_to_layout!(fig)
 resize!(fig, (2 .* cld.(size(fig.scene), 2))...)
@@ -285,6 +333,7 @@ record(fig, outputfile, play_order; framerate) do i
     age_surf_i = lerp_snapshots(surf_snap, age_fts.times, frame_times[i])
     cv = calV_from_age_surf(age_surf_i)
     plt.color[] = repeat(vec(cv); inner = 4)
+    zint_obs[] = zonal_integral(cv, Az_surf, lat2D)
     cal_month = (TRAF ? (stop_time - frame_times[i]) : frame_times[i]) / month_s
     title_obs[] = TRAF ?
         @sprintf(
