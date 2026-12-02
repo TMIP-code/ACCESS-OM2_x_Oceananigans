@@ -56,14 +56,14 @@ end
 
 const XLABELS = Dict(
     # "eff_sim_years" => "Simulated years invested in the iterate (work discarded at restarts removed)",
-    "eff_sim_years" => "Simulated years",
+    "eff_sim_years" => "simulated years",
     "sim_years" => "Simulated years (all, including work discarded at restarts)",
     # "eff_phi_wall_hours" => "Wall time inside Φ (hours; work discarded at restarts removed)",
     "eff_phi_wall_hours" => "Wall time inside Φ (hours; work discarded at restarts removed)",
     "phi_wall_hours" => "Wall time inside Φ (hours; all)",
 )
 const YLABELS = Dict(
-    "vol_rms_drift_years" => "Volume-weighted RMS\n1-year drift (years)",
+    "vol_rms_drift_years" => "volume-weighted RMS\n1-year drift (years)",
     "max_drift_years" => "Max |1-year drift| (years)",
     "mean_drift_years" => "Mean |1-year drift| (years)",
 )
