@@ -207,8 +207,10 @@ panel_letter = Dict("DJF" => "a", "MAM" => "b", "JJA" => "c", "SON" => "d")
 axes_by_season = Dict{String, Any}()
 for s in SEASONS
     r, c = panel_pos[s]
+    # Fixed 2:1 map box (360° × 180°) so a 1° × 1° cell is square.
     ax = Axis(
         fig[r, c];
+        width = 700, height = 350,
         backgroundcolor = :lightgray,
         xgridvisible = false, ygridvisible = false,
         xticks = (xticks_map, lonticklabel.(xticks_map)),
@@ -257,7 +259,6 @@ Label(
     fontsize = 18, tellwidth = false,
 )
 
-colsize!(fig.layout, 1, Auto(0.12))
 resize_to_layout!(fig)
 
 ################################################################################

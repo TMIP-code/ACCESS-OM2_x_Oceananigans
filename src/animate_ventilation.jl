@@ -229,8 +229,10 @@ mean_label = rich("% v", subscript("tot"), " / (10,000 km)", superscript("2"))
 
 fig = Figure(; size = (1100, 620), fontsize = 14)
 title_obs = Observable("")
+# Fixed 2:1 map box (360° × 180°) so a 1° × 1° cell is square.
 ax = Axis(
     fig[1, 2];
+    width = 960, height = 480,
     title = title_obs,
     backgroundcolor = :lightgray,
     xgridvisible = false, ygridvisible = false,
@@ -261,7 +263,10 @@ Colorbar(
     vertical = true, flipaxis = false,
     height = Relative(0.8),
 )
-colsize!(fig.layout, 1, Auto(0.1))
+# Fit the figure to the fixed-size map, rounded up to even pixel dimensions
+# (required by the H.264 encoder).
+resize_to_layout!(fig)
+resize!(fig, (2 .* cld.(size(fig.scene), 2))...)
 
 outputfile = joinpath(plot_dir, "$(calV_tag)_$(leg_tag)_movie$(omega_suffix).mp4")
 @info "Recording $n_frames frames → $outputfile"

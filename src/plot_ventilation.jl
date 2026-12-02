@@ -376,9 +376,14 @@ cb1 = Colorbar(
 cb1.height = Relative(0.8)
 
 # ----- col 2, row 1: (a) map at TW1 -----------------------------------------
+# Map panels are a fixed 2:1 box (360° × 180°) so a 1° × 1° cell is square; the
+# figure is then shrunk/grown around them by `resize_to_layout!` below.
+map_width = 1000
+map_height = map_width ÷ 2
+zonal_width = round(Int, 0.28 * map_width)   # Pasquier 2024 template ratio
 ax11 = Axis(
     fig[1, 2];
-    # aspect = DataAspect(),
+    width = map_width, height = map_height,
     backgroundcolor = :lightgray,
     xgridvisible = false, ygridvisible = false,
     xticks = (xticks_map, lonticklabel.(xticks_map)),
@@ -404,6 +409,7 @@ has_diff && hidexdecorations!(ax11; ticks = false, grid = false, ticklabels = tr
 # ----- col 3, row 1: (b) zonal-integral side panel --------------------------
 ax12 = Axis(
     fig[1, 3];
+    width = zonal_width,
     xgridvisible = false, ygridvisible = false,
     yticks = (yticks_map, latticklabel.(yticks_map)),
     xlabel = rich("% v", subscript("tot"), " / °lat"),
@@ -445,7 +451,7 @@ if has_diff
     # ----- col 2, row 2: (c) diff map -------------------------------------------
     ax21 = Axis(
         fig[2, 2];
-        # aspect = DataAspect(),
+        width = map_width, height = map_height,
         backgroundcolor = :lightgray,
         xgridvisible = false, ygridvisible = false,
         xticks = (xticks_map, lonticklabel.(xticks_map)),
@@ -470,6 +476,7 @@ if has_diff
     # ----- col 3, row 2: (d) zonal-integral of diff -----------------------------
     ax22 = Axis(
         fig[2, 3];
+        width = zonal_width,
         xgridvisible = false, ygridvisible = false,
         yticks = (yticks_map, latticklabel.(yticks_map)),
         xlabel = rich("Δ % v", subscript("tot"), " / °lat"),
@@ -519,13 +526,12 @@ Label(
 
 # ----- Spacing tweaks -------------------------------------------------------
 # Col 1 = narrow vertical colorbar; col 2 = map; col 3 = zonal-integral panel.
-# Pasquier 2024 template uses Auto(0.28) on the zonal-integral column → matched
-# on col 3.
+# Map and zonal-integral axes have fixed sizes (2:1 maps; zonal = 0.28 × map
+# width, the Pasquier 2024 template ratio), so the figure is resized to fit.
 # Close the col 2 / col 3 gap (zonal shares the map y-axis via linkyaxes!).
 # rowgap!(fig.layout, 5)
 # colgap!(fig.layout, 1, 5)        # between cb (col 1) and map (col 2)
 # colgap!(fig.layout, 2, 0)        # between map (col 2) and zonal (col 3)
-colsize!(fig.layout, 3, Auto(0.28))
 resize_to_layout!(fig)
 
 ################################################################################
