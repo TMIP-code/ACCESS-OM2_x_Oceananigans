@@ -158,12 +158,16 @@ The cause was not traced.
 
 OM2-01 runs cost ~250 SU each on 4 H200s — get the user's go-ahead.
 
-1. **NK at OM2-01 with VIA at AB2-M=3: submitted, job 185566980** (48 h,
-   `INITIAL_AGE=0`, preconditioner = the production upwind1 `avg` matrix via
-   explicit `TM_MODEL_CONFIG`; restart with `INITIAL_AGE=latest` on a
-   walltime kill). Production took 110 Φ calls at 67 min over three jobs;
-   expect ≈ 34 min per call here. Compare call time, call count and the
-   converged age against the M=1 production solve in
+1. **NK at OM2-01 with VIA at AB2-M=3 — blocked by NCI's GPU-idle monitor.**
+   Job 185566980 (`INITIAL_AGE=0`, preconditioner = the production upwind1
+   `avg` matrix via explicit `TM_MODEL_CONFIG`) ran Φ! #1 in **26.7 min**
+   (production M=1: 67 min, so 2.5×), then was killed 31 min into the
+   CPU-only Pardiso factorisation: `nci-gpu-monitor: … GPUs have been left
+   idle` (exit 271, 1 h 25 used). Nothing to do with VIA; production had the
+   same idle phase in October and was not killed, so the monitor looks new.
+   Needs either an answer from NCI on the idle limit, or the factorisation
+   moved off the idle window (e.g. run it while Φ! #1 is on the GPUs).
+   Then compare call count and converged age against
    [OM2-01_upwind3_NK_solve.md](OM2-01_upwind3_NK_solve.md).
 2. **Explicit M=1 standalone run once**, to replace the estimated baseline
    behind the ≈ 2× figure.
@@ -188,3 +192,5 @@ OM2-01 runs cost ~250 SU each on 4 H200s — get the user's go-ahead.
 - 2026-11-19/20 — OM2-01 upwind3 VIA at M=6 and M=9: both unstable, so
   M=3 is the VIA wall.
 - 2026-11-20 — OM2-01 upwind3 VIA M=6 with `VIA_CFL=0.25`: still unstable.
+- 2026-12-03 — OM2-01 NK with VIA M=3 (185566980): Φ! 26.7 min, then killed
+  by `nci-gpu-monitor` during the Pardiso factorisation.
