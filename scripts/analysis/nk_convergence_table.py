@@ -21,11 +21,14 @@ Columns
   sim_years         cumulative completed Φ! calls (= simulated years) so far
   jvps              JVP Φ! calls since the previous residual row
   phi_wall_hours    cumulative wall time spent inside Φ! so far
-  eff_sim_years     as sim_years, but discarding the work a restart throws
-                    away: the Φ! calls a job completed after its last residual
+  eff_sim_years     simulated years invested in the iterate whose drift this
+                    row reports, for the same solve run as one uninterrupted
+                    job. Unlike sim_years it excludes (a) the Φ! call that
+                    evaluates this row's own residual — so the initial age
+                    sits at 0 — and (b) the work a restart throws away: the
+                    Φ! calls a job completed after its last residual
                     (unfinished GMRES, lost at the kill) and the restart's
-                    re-evaluation of that same residual. This is the cost of
-                    the same solve run as one uninterrupted job.
+                    re-evaluation of that same residual.
   eff_phi_wall_hours  the same for phi_wall_hours
   vol_rms_drift_years, max_drift_years, mean_drift_years
                     norms of the 1-year drift Φ(x) − x, in years
@@ -67,6 +70,7 @@ def build_rows(logs):
     eff_years = 0          # sim_years minus work discarded by restarts
     eff_wall_s = 0.0
     prev = (0, 0.0)        # (sim_years, wall_s) at the previous residual row
+    last_call_s = 0.0      # wall seconds of the most recent completed Φ! call
     for i_log, path in enumerate(sorted(logs, key=jobid_of)):
         newton = 0
         cur = None          # residual row still collecting its drift norms
@@ -80,7 +84,8 @@ def build_rows(logs):
                 m = RE_DONE.search(line)
                 if m:
                     sim_years += 1
-                    wall_s += float(m.group(1))
+                    last_call_s = float(m.group(1))
+                    wall_s += last_call_s
                     jvps += is_jvp
                     continue
                 if RE_GRES.search(line):
@@ -99,8 +104,9 @@ def build_rows(logs):
                         "sim_years": sim_years,
                         "jvps": jvps,
                         "phi_wall_hours": round(wall_s / 3600, 3),
-                        "eff_sim_years": eff_years,
-                        "eff_phi_wall_hours": round(eff_wall_s / 3600, 3),
+                        # minus the residual evaluation that just completed
+                        "eff_sim_years": eff_years - 1,
+                        "eff_phi_wall_hours": round((eff_wall_s - last_call_s) / 3600, 3),
                         **{k: None for k in DRIFT_KEYS},
                     }
                     rows.append(cur)
