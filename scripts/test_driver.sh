@@ -38,6 +38,9 @@
 #   scattergather — partitioned 1D scatter/gather test (step 2c of partitioned-NK
 #                   plan): production permutation Scatterv/Gatherv vs Oceananigans
 #                   3D-field round-trip reference (CPU only, 2 ranks, express)
+#   pardisostore — MKL Pardiso handle store/restore probe: factorize the saved NK
+#                  preconditioner Q (from TMofflinefact) in one process, restore +
+#                  solve in another (CPU, express)
 #   trafftsrev — TRAF FTS time-reversal smoke test (load u/v/η/T/S/κV monthly
 #                FTS for the active TIME_WINDOW, compare reversed vs forward at
 #                24 clock times; OM2-1 only, runs per TIME_WINDOW; CPU, express)
@@ -65,7 +68,7 @@ JOB_CHAIN=${JOB_CHAIN:-}
 if [[ -z "$JOB_CHAIN" ]]; then
     echo "Usage: JOB_CHAIN=<step[-step...]> [GPU_QUEUE=...] [PARTITION=...] [PARENT_MODEL=...] bash scripts/test_driver.sh"
     echo ""
-    echo "Available test steps: halofill halofillcpu jld2 diag diagcpu diagcpuserial probetend probetendcpu compareprobe compare plotpartitions gridmetrics gridtest mpi reducedfield prediagw prediagwNK mkappaVNK tmsym partbalance pardisompi scattergather trafftsrev"
+    echo "Available test steps: halofill halofillcpu jld2 diag diagcpu diagcpuserial probetend probetendcpu compareprobe compare plotpartitions gridmetrics gridtest mpi reducedfield prediagw prediagwNK mkappaVNK tmsym partbalance pardisompi pardisostore scattergather trafftsrev"
     echo ""
     echo "Examples:"
     echo "  GPU_QUEUE=gpuvolta PARTITION=2x2 PARENT_MODEL=ACCESS-OM2-1 JOB_CHAIN=halofill bash scripts/test_driver.sh"
@@ -221,6 +224,12 @@ has_step partbalance && \
 has_step pardisompi && \
     submit_job pardisompi 01:00:00 scripts/tests/run_pardiso_mpi_test.sh \
         --vars "TM_SOURCE=${TM_SOURCE},PARDISO_NPROCS_SWEEP=${PARDISO_NPROCS_SWEEP:-12,24}" > /dev/null
+
+# pardisostore: Pardiso factor save in one process / restore in another
+has_step pardisostore && \
+    submit_job pardisostore 00:30:00 scripts/tests/run_pardiso_handle_store_test.sh \
+        --queue express --ngpus 0 --ncpus 12 --mem 48GB \
+        --vars "LUMP_AND_SPRAY=${LUMP_AND_SPRAY}" > /dev/null
 
 # scattergather: 1D scatter/gather agreement test (step 2c of partitioned-NK plan)
 has_step scattergather && \
