@@ -25,11 +25,16 @@ using SparseArrays
 using LinearAlgebra
 using JLD2
 using Printf
+using Libdl
 
 const libmkl_rt = Pardiso.MKL_jll.libmkl_rt
 const MklInt = Pardiso.MklInt
 const store_sym = MklInt == Int64 ? :pardiso_handle_store_64 : :pardiso_handle_store
 const restore_sym = MklInt == Int64 ? :pardiso_handle_restore_64 : :pardiso_handle_restore
+# Resolve to function pointers (ccall needs a constant expression or a Ptr).
+const mkl_handle = Libdl.dlopen(libmkl_rt)
+const store_ptr = Libdl.dlsym(mkl_handle, store_sym)
+const restore_ptr = Libdl.dlsym(mkl_handle, restore_sym)
 
 bench_dir = ENV["OFFLINE_BENCH_DIR"]
 phase = ENV["PARDISO_STORE_PHASE"]
@@ -84,7 +89,7 @@ if phase == "factor"
     @info @sprintf("in-process solve: %.3f s, residual %.3e", t_solve, residual)
 
     t_store = @elapsed ccall(
-        (store_sym, libmkl_rt), Cvoid, (Ptr{Int}, Cstring, Ptr{MklInt}), ps.pt, handle_dir, err,
+        store_ptr, Cvoid, (Ptr{Int}, Cstring, Ptr{MklInt}), ps.pt, handle_dir, err,
     )
     err[] == 0 || error("pardiso_handle_store failed with error $(err[])")
     handle_file = joinpath(handle_dir, "handle.pds")
@@ -93,7 +98,7 @@ if phase == "factor"
     jldsave(ref_file; u)
 else
     t_restore = @elapsed ccall(
-        (restore_sym, libmkl_rt), Cvoid, (Ptr{Int}, Cstring, Ptr{MklInt}), ps.pt, handle_dir, err,
+        restore_ptr, Cvoid, (Ptr{Int}, Cstring, Ptr{MklInt}), ps.pt, handle_dir, err,
     )
     err[] == 0 || error("pardiso_handle_restore failed with error $(err[])")
     @info @sprintf("restore: %.2f s, maxrss %.2f GB", t_restore, gb(Sys.maxrss()))
